@@ -9,6 +9,7 @@ import { createClient } from '@supabase/supabase-js';
 import { officialTitle, titlesMentioned } from './src/lib/courseTitles.js';
 import { codesIn, describeCourses, summarizeReviews } from './src/lib/courseFacts.js';
 import { ORG_QUESTION, describeOrgsFor, type StudentOrgData } from './src/lib/studentOrgs.js';
+import { admissionFacts } from './src/lib/admissions.js';
 import { busyBlocksFromIcs, normalizeFeedUrl, IMPORT_WEEKS } from './src/lib/ics.js';
 import { lookupAdvisorByName, lookupUsername, toAdvisor } from './src/lib/osuDirectory.js';
 
@@ -227,6 +228,7 @@ Sending the student to the right place: set "openTab" when a tab in this panel d
 - 'roadmap': looking at their 4-year plan.
 Questions about their own status in a tab ("do I have an advisor meeting?", "what classes am I watching?", "did a seat open?") are answered from "The student's other BuckAI tabs"; still set "openTab" to that tab. Never claim an appointment, alert, or review that isn't listed there.
 Refer to instructors, TAs, and advisors by name or as "they"; never guess anyone's pronouns.
+Applying into a program (the BSN, Health Sciences and other Health and Rehabilitation Sciences majors, Dental Hygiene, Public Health, Pharmaceutical Sciences) or to a graduate/professional program (MD, PharmD, DDS, DNP, MPH, OTD, DPT...): answer from "Admission requirements" (BuckAI's database of each program's official page). Give the minimum GPA, prerequisite courses with their Ohio State course numbers and minimum grade, tests, experience hours and deadlines exactly as listed, say which prerequisites the student has done, has in progress or planned, or still needs (the "→" status), and cite the source link. "Recent admits" figures are averages, not cutoffs. Where a program says BuckAI doesn't have its full prerequisite list, say so and send them to the program. Never invent requirements, GPAs or deadlines.
 Holds, registration errors, and tuition bills aren't tabs here: answer what you can and point them to their advisor, the Registrar, or the Bursar.
 
 What BuckAI can do from this chat (set the matching field; never say something is done unless you set it):
@@ -449,6 +451,19 @@ app.post('/api/advising-chat', async (req, res) => {
       ? describeOrgsFor(orgData.orgs, orgTopic, [studentProfile?.major, studentProfile?.minor].filter(Boolean).join(' '))
       : '';
 
+    // Admission requirements (BSN, SHRS majors, MD, PharmD, DDS...) for programs the question names, each prerequisite
+    // checked against the student's classes; a short follow-up ("what about the GPA?") keeps the previous question's program
+    let admissions = '';
+    if (eventsDb) {
+      const prevUserTurn = (history || []).filter((h: { role: string }) => h.role === 'user').slice(-1)[0]?.text ?? '';
+      try {
+        admissions = await admissionFacts(eventsDb, String(message), roadmap);
+        if (!admissions && String(message).length < 120 && prevUserTurn) admissions = await admissionFacts(eventsDb, prevUserTurn, roadmap);
+      } catch (err: any) {
+        console.warn('Admission requirements unavailable:', err?.message);
+      }
+    }
+
     const promptText = `
 Student Profile (entered by the student):
 ${describeStudent(studentProfile, roadmap)}
@@ -474,6 +489,9 @@ ${courseFacts || 'None.'}
 
 Student organizations (Ohio Union "Find a Student Org" directory${orgData ? `, ${orgData.count} registered orgs, updated ${orgData.fetchedAt}` : ''}) matching this question:
 ${orgFacts || (orgTopic ? 'No matching organizations found.' : 'Not asked about.')}
+
+Admission requirements (BuckAI database, from each program's official Ohio State page; "→" is the student's status for each prerequisite, from their classes) for programs this question is about:
+${admissions || 'Not asked about.'}
 
 Official course titles (OSU Class Search) for courses named in this conversation:
 ${titlesMentioned(`${conversationContext}\n${message}`).join('\n') || 'None.'}

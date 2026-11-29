@@ -7,6 +7,7 @@
 // Run with: npm run build:fisher-data            (Fisher)
 //           npm run build:engineering-data (College of Engineering, including the Knowlton School)
 //           npm run build:asc-data         (College of Arts and Sciences)
+//           npm run build:health-data      (Medicine/HRS, Nursing, Public Health, Pharmacy, Dentistry)
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -149,6 +150,40 @@ const COLLEGES = {
       YIDDISH: 'Germanic Languages and Literatures',
     },
   },
+  health: {
+    name: 'Health sciences colleges (Medicine, Nursing, Public Health, Pharmacy, Dentistry)',
+    outFile: 'healthFaculty.json',
+    directory: false,
+    // The registrar's academic programs: Health & Rehabilitation Sciences, College of Medicine, Nursing, Public Health,
+    // Pharmacy, Dentistry; plus the EHE subjects health majors require (nutrition, human development)
+    academicPrograms: ['hrs', 'med', 'nur', 'pbh', 'phr', 'den'],
+    extraSubjects: ['HUMNNTR', 'HDFS', 'KNSISM', 'EEOB'],
+    // Many 5000-level health courses (HTHRHSC 5500, MEDLBS 5300...) are listed under the graduate career only
+    gradUpTo: 5999,
+    subjects: {
+      HIMS: 'Health Information Management and Systems',
+      HTHRHSC: 'School of Health and Rehabilitation Sciences',
+      MEDDIET: 'Medical Dietetics',
+      MEDLBS: 'Medical Laboratory Science',
+      RADSCI: 'Radiologic Sciences and Therapy',
+      RESPTHR: 'Respiratory Therapy',
+      ANATOMY: 'Biomedical Education and Anatomy',
+      PHYSIO: 'Physiology and Cell Biology',
+      NURSING: 'College of Nursing',
+      NRSADVN: 'College of Nursing',
+      PUBHLTH: 'College of Public Health',
+      PUBHBIO: 'College of Public Health (Biostatistics)',
+      PUBHEHS: 'College of Public Health (Environmental Health Sciences)',
+      PUBHEPI: 'College of Public Health (Epidemiology)',
+      PUBHHBP: 'College of Public Health (Health Behavior and Health Promotion)',
+      PUBHHMP: 'College of Public Health (Health Services Management and Policy)',
+      PHR: 'College of Pharmacy',
+      DENTHYG: 'Dental Hygiene (College of Dentistry)',
+      HUMNNTR: 'Human Nutrition (EHE)',
+      HDFS: 'Human Development and Family Science (EHE)',
+      KNSISM: 'Kinesiology: Sport and Movement Science (EHE)',
+    },
+  },
 };
 const COLLEGE = COLLEGES[process.argv[2] ?? 'fisher'];
 if (!COLLEGE) throw new Error(`Unknown college "${process.argv[2]}"; use one of: ${Object.keys(COLLEGES).join(', ')}`);
@@ -165,11 +200,11 @@ async function fetchText(url) {
   return res.text();
 }
 
-async function fetchClassSearch(term, subject, academicProgram) {
+async function fetchClassSearch(term, subject, academicProgram, career = 'ugrd') {
   const results = [];
   const filter = academicProgram ? `academic-program=${academicProgram}` : `subject=${subject}`;
   for (let page = 1; ; page++) {
-    const url = `https://content.osu.edu/v2/classes/search?q=&campus=col&academic-career=ugrd&term=${term}&${filter}&p=${page}`;
+    const url = `https://content.osu.edu/v2/classes/search?q=&campus=col&academic-career=${career}&term=${term}&${filter}&p=${page}`;
     const { data } = JSON.parse(await fetchText(url));
     results.push(...data.courses);
     if (page >= data.totalPages) return results;
@@ -228,10 +263,22 @@ async function main() {
   const faculty = new Map();
 
   for (const term of TERMS) {
-    const queries = COLLEGE.academicProgram ? [null] : Object.keys(SUBJECT_DEPARTMENT).map((s) => s.toLowerCase());
-    for (const subject of queries) {
-      console.log(`Fetching ${term.name} ${subject ? subject.toUpperCase() : COLLEGE.name}...`);
-      for (const { course, sections } of await fetchClassSearch(term.code, subject, COLLEGE.academicProgram)) {
+    // [subject, academic program]: one program filter, several programs (+ extra subjects), or each subject
+    const queries = COLLEGE.academicPrograms
+      ? [...COLLEGE.academicPrograms.map((p) => [null, p]), ...(COLLEGE.extraSubjects ?? []).map((s) => [s.toLowerCase(), null])]
+      : COLLEGE.academicProgram
+      ? [[null, COLLEGE.academicProgram]]
+      : Object.keys(SUBJECT_DEPARTMENT).map((s) => [s.toLowerCase(), null]);
+    for (const [subject, program] of queries) {
+      console.log(`Fetching ${term.name} ${subject ? subject.toUpperCase() : program ?? COLLEGE.name}...`);
+      const found = await fetchClassSearch(term.code, subject, program);
+      // Graduate-career listings up to COLLEGE.gradUpTo (5000-level courses undergraduates take), unless already listed
+      if (COLLEGE.gradUpTo) {
+        const seen = new Set(found.map((r) => `${r.course.subject} ${r.course.catalogNumber}`));
+        for (const r of await fetchClassSearch(term.code, subject, program, 'grad'))
+          if (parseInt(r.course.catalogNumber, 10) <= COLLEGE.gradUpTo && !seen.has(`${r.course.subject} ${r.course.catalogNumber}`)) found.push(r);
+      }
+      for (const { course, sections } of found) {
         const courseId = `${course.subject} ${course.catalogNumber}`;
         const entry = courses.get(courseId) ?? {
           id: courseId,

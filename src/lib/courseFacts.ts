@@ -1,5 +1,5 @@
 // Server-only: facts about any Ohio State course a student asks the chat about, from the OSU Class Search files
-// (src/data/fisherFaculty.json, engineeringFaculty.json, ascFaculty.json). The chat otherwise only sees courses that
+// (src/data/fisherFaculty.json, engineeringFaculty.json, ascFaculty.json, healthFaculty.json). The chat otherwise only sees courses that
 // are on the student's schedule or requirement lists, so "who teaches BUSFIN 4221?" or "what are the prereqs for
 // BUSMHR 4010?" had no answer. vercel.json includes these files in the serverless function.
 import fs from 'fs';
@@ -37,7 +37,7 @@ function load() {
   if (index) return index;
   const courses = new Map<string, ClassSearchCourse>();
   const people = new Map<string, string>();
-  for (const file of ['fisherFaculty.json', 'engineeringFaculty.json', 'ascFaculty.json']) {
+  for (const file of ['fisherFaculty.json', 'engineeringFaculty.json', 'ascFaculty.json', 'healthFaculty.json']) {
     try {
       const data = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'src', 'data', file), 'utf8')) as ClassSearchFile;
       for (const c of data.courses) if (!courses.has(c.id)) courses.set(c.id, c);

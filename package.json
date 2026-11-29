@@ -15,6 +15,7 @@
     "build:course-titles": "node scripts/build-course-titles.mjs",
     "build:online-courses": "node scripts/build-online-courses.mjs",
     "build:asc-data": "node scripts/build-fisher-data.mjs asc",
+    "build:health-data": "node scripts/build-fisher-data.mjs health",
     "build:student-orgs": "node scripts/build-student-orgs.mjs"
   },
   "dependencies": {
