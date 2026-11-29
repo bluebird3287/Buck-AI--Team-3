@@ -10,6 +10,7 @@ import {
   AccessEmail,
   AccessRequestRow,
   buildAccessEmail,
+  canRequestBuilding,
   deleteAccessRequest,
   listAccessRequests,
   mailtoLink,
@@ -893,14 +894,6 @@ const WHEN_OPTIONS = [
 const TERM = 'The whole semester';
 const WHY_OPTIONS = ['Studying for exams', 'Group project', 'Using computer labs', 'Quiet individual study'];
 
-// Buildings to suggest before the student searches, from their college
-function suggestedCategories(college: string): CampusBuilding['category'][] {
-  if (/fisher|business/i.test(college)) return ['Business'];
-  if (/engineering/i.test(college)) return ['Engineering'];
-  if (/arts and sciences/i.test(college)) return ['Arts & Humanities', 'Sciences & Math'];
-  return [];
-}
-
 const matches = (b: CampusBuilding, q: string) =>
   [b.name, b.code, b.category, b.area].some((f) => f.toLowerCase().includes(q));
 
@@ -935,21 +928,20 @@ export const AfterHoursAccessView: React.FC<AfterHoursAccessViewProps> = ({ prof
 
   // Step 1: building
   const [query, setQuery] = useState('');
-  const [showAll, setShowAll] = useState(false);
   const [buildingId, setBuildingId] = useState<string | null>(null);
   const building = ALL_CAMPUS_BUILDINGS.find((b) => b.id === buildingId) ?? null;
   const office = building ? officeForBuilding(building.id) : null;
 
+  // Students can only request their own college's buildings (also enforced in the database)
   const q = query.trim().toLowerCase();
-  const categories = suggestedCategories(profile.college || '');
-  const requestable = ALL_CAMPUS_BUILDINGS.filter((b) => !b.isLibrary);
-  const suggested = requestable.filter((b) => categories.includes(b.category));
-  const list = q ? ALL_CAMPUS_BUILDINGS.filter((b) => matches(b, q)) : showAll || !suggested.length ? requestable : suggested;
+  const college = profile.college?.trim() || '';
+  const requestable = ALL_CAMPUS_BUILDINGS.filter((b) => !b.isLibrary && canRequestBuilding(b.id, college));
+  const libraries = ALL_CAMPUS_BUILDINGS.filter((b) => b.isLibrary);
+  const list = q ? [...requestable, ...libraries].filter((b) => matches(b, q)) : requestable;
+  const otherMatch = q && !list.length ? ALL_CAMPUS_BUILDINGS.find((b) => !b.isLibrary && matches(b, q)) : undefined;
   const listLabel = q
-    ? `${list.length} match${list.length === 1 ? '' : 'es'}`
-    : showAll || !suggested.length
-    ? `All ${requestable.length} buildings`
-    : `Suggested for ${profile.college}`;
+    ? `${list.length} match${list.length === 1 ? '' : 'es'} in ${college || 'your college'}`
+    : `${college} buildings (${requestable.length})`;
 
   // Step 2: when and why
   const [when, setWhen] = useState(WHEN_OPTIONS[0].value);
@@ -961,7 +953,7 @@ export const AfterHoursAccessView: React.FC<AfterHoursAccessViewProps> = ({ prof
   const [saving, setSaving] = useState(false);
 
   const writeEmail = async () => {
-    if (!building || !office || building.isLibrary) return;
+    if (!building || !office || building.isLibrary || !canRequestBuilding(building.id, college)) return;
     const email = buildAccessEmail({
       office,
       buildingName: building.name,
@@ -1005,7 +997,6 @@ export const AfterHoursAccessView: React.FC<AfterHoursAccessViewProps> = ({ prof
     setDraft(null);
     setBuildingId(null);
     setQuery('');
-    setShowAll(false);
   };
 
   const cancelRequest = async (id: string) => {
@@ -1071,6 +1062,12 @@ export const AfterHoursAccessView: React.FC<AfterHoursAccessViewProps> = ({ prof
                 </div>
               )}
             </div>
+          ) : !requestable.length ? (
+            <div className="sm:ml-10 p-3.5 rounded-xl border border-amber-200 bg-amber-50 text-sm text-amber-950">
+              {college
+                ? <>BuckAI doesn’t list any buildings for <strong>{college}</strong> yet, and you can only request access to your own college’s buildings. Ask your college’s student services office, or use 18th Avenue Library (open 24/7).</>
+                : <>Add your college under <strong>My classes</strong> first. You can only request after-hours access to your own college’s buildings.</>}
+            </div>
           ) : (
             <div className="sm:ml-10 space-y-2">
               <div className="relative">
@@ -1078,7 +1075,7 @@ export const AfterHoursAccessView: React.FC<AfterHoursAccessViewProps> = ({ prof
                 <input
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Search buildings (e.g. Dreese, Mason, Scott)"
+                  placeholder={`Search ${college} buildings`}
                   className="w-full pl-9 pr-9 py-2.5 rounded-xl border border-neutral-300 text-sm bg-white focus:outline-none focus:border-[#ba0c2f]"
                 />
                 {query && (
@@ -1089,7 +1086,13 @@ export const AfterHoursAccessView: React.FC<AfterHoursAccessViewProps> = ({ prof
               </div>
               <div className="text-xs font-semibold text-neutral-500">{listLabel}</div>
               <ul className="border border-neutral-200 rounded-xl divide-y divide-neutral-100 max-h-80 overflow-y-auto">
-                {list.length === 0 && <li className="px-3 py-4 text-sm text-neutral-500">No building matches “{query}”. Try its name or code.</li>}
+                {list.length === 0 && (
+                  <li className="px-3 py-4 text-sm text-neutral-500">
+                    {otherMatch
+                      ? `${otherMatch.name} isn’t a ${college} building, so you can’t request after-hours access to it here. Only students in the college that runs a building can.`
+                      : `No ${college} building matches “${query}”. Try its name or code.`}
+                  </li>
+                )}
                 {list.map((b) => (
                   <li key={b.id}>
                     {b.isLibrary ? (
@@ -1122,11 +1125,7 @@ export const AfterHoursAccessView: React.FC<AfterHoursAccessViewProps> = ({ prof
                   </li>
                 ))}
               </ul>
-              {!q && suggested.length > 0 && (
-                <button onClick={() => setShowAll(!showAll)} className="text-xs font-semibold text-[#ba0c2f] hover:underline">
-                  {showAll ? `Show only ${profile.college} buildings` : `Show all ${requestable.length} buildings`}
-                </button>
-              )}
+              <p className="text-xs text-neutral-500">You can only request buildings that belong to your college.</p>
             </div>
           )}
         </section>

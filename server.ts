@@ -42,6 +42,9 @@ const anthropic = new Anthropic({ timeout: 45_000, maxRetries: 1 });
 // Building a whole 4-year plan takes much longer than a chat reply (Vercel allows up to 300s; see vercel.json)
 const ROADMAP_TIMEOUT_MS = 240_000;
 const CLAUDE_MODEL = 'claude-opus-5-5';
+// The advising chat uses Sonnet 5.5 so replies come back faster; everything else (report parsing,
+// advisor summaries, 4-year plans) stays on Opus 5.5.
+const CHAT_MODEL = 'claude-sonnet-5-5';
 
 // Ask Claude for a JSON reply and return the raw JSON text.
 // Low effort keeps latency down for interactive advising; on a safety refusal the
@@ -51,9 +54,10 @@ async function generateJson(
   system?: string,
   timeoutMs?: number,
   maxRetries?: number,
+  model: string = CLAUDE_MODEL,
 ): Promise<string> {
   const response = await anthropic.beta.messages.create({
-    model: CLAUDE_MODEL,
+    model,
     max_tokens: 16000,
     betas: ['server-side-fallback-2026-07-01'],
     fallbacks: 'default',
@@ -66,7 +70,7 @@ async function generateJson(
   // Token use per request (no student content), to measure real cost per student
   const u = response.usage;
   console.log(
-    `[claude-usage] in=${u.input_tokens} cache_write=${u.cache_creation_input_tokens ?? 0} cache_read=${u.cache_read_input_tokens ?? 0} out=${u.output_tokens}`,
+    `[claude-usage] model=${response.model} in=${u.input_tokens} cache_write=${u.cache_creation_input_tokens ?? 0} cache_read=${u.cache_read_input_tokens ?? 0} out=${u.output_tokens}`,
   );
 
   if (response.stop_reason === 'refusal') {
@@ -485,7 +489,7 @@ Provide an authoritative, friendly, highly specific OSU advising response follow
 
     let responseText = '{}';
     if (process.env.ANTHROPIC_API_KEY) {
-      responseText = await generateJson(promptText, OSU_ADVISING_SYSTEM_INSTRUCTION);
+      responseText = await generateJson(promptText, OSU_ADVISING_SYSTEM_INSTRUCTION, undefined, undefined, CHAT_MODEL);
     } else {
       throw new Error('ANTHROPIC_API_KEY not configured, using grounded curriculum fallback');
     }

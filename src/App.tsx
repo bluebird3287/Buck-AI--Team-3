@@ -35,7 +35,7 @@ import { studentFromProfile } from './lib/advising';
 import { WatchedCourse, INITIAL_WATCHED_COURSES, newWatchedCourse } from './components/SeatAlertsView';
 import { coursesMentioned } from './lib/courseTitles';
 import { ALL_CAMPUS_BUILDINGS } from './components/AfterHoursAccessView';
-import { buildAccessEmail, mailtoLink, officeForBuilding, outlookLink, saveAccessRequest } from './lib/buildingAccess';
+import { buildAccessEmail, canRequestBuilding, collegeForBuilding, mailtoLink, officeForBuilding, outlookLink, saveAccessRequest } from './lib/buildingAccess';
 import { AdvisorSlot, Semester, StudentProfile } from './data/sampleData';
 import { authHeaders, savedRef, trackAction } from './lib/tracking';
 
@@ -258,6 +258,10 @@ export default function App({ profile, initialRoadmap, onRoadmapChange, curricul
       );
       if (building?.isLibrary) {
         navigation.reply = `You don't need to request anything for **${building.name}**: ${building.notes} Locks: ${building.locksAt}.`;
+      } else if (building && !canRequestBuilding(building.id, profile.college)) {
+        const owner = collegeForBuilding(building.id);
+        navigation.reply = `You can only request after-hours access to buildings that belong to your college${profile.college ? ` (**${profile.college}**)` : ''}. **${building.name}** ${owner ? `belongs to the ${owner}` : "isn't run by a college"}, so I can't request it for you. Open After-Hours Study Access to see your college's buildings, or use 18th Avenue Library, which is open 24/7 on your BuckID.`;
+        navigation.action = { label: 'Open After-Hours Study Access', tab: 'studyAccess' };
       } else if (building) {
         const office = officeForBuilding(building.id);
         const why = /\b(exam|final|midterm)/.test(lower) ? 'Studying for exams' : /\b(project|group|team)/.test(lower) ? 'Group project work' : 'Studying after the building locks';

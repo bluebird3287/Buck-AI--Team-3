@@ -224,6 +224,46 @@ export function officeForBuilding(buildingId: string): AccessOffice {
   return ACCESS_OFFICES[BUILDING_OFFICE[buildingId] ?? 'fod-card-access'];
 }
 
+// The college each building belongs to. A student can only request after-hours access to their own
+// college's buildings (names match student_profiles.college). Buildings that no college runs (Enarson,
+// Bricker, Pomerene, the Ohio Union, RPAC, ...) aren't requestable. Libraries need no request.
+// Keep in sync with public.building_colleges (migration 20261121170334), which enforces this on insert.
+const FISHER = 'Fisher College of Business';
+const ENG = 'College of Engineering';
+const ASC = 'College of Arts and Sciences';
+const CFAES = 'College of Food, Agricultural, and Environmental Sciences';
+const MED = 'College of Medicine';
+export const BUILDING_COLLEGE: Record<string, string> = {
+  mason: FISHER, fisher: FISHER, gerlach: FISHER, schoenbaum: FISHER, pfahl: FISHER, 'blackwell-academic': FISHER,
+  dreese: ENG, caldwell: ENG, 'baker-systems': ENG, 'scott-lab': ENG, bolz: ENG, hitchcock: ENG,
+  'smith-lab': ENG, fontana: ENG, watts: ENG, macquigg: ENG, 'cee-building': ENG, 'car-building': ENG, knowlton: ENG,
+  mendenhall: ASC, orton: ASC, mcpherson: ASC, celeste: ASC, 'newman-wolfrom': ASC, evans: ASC, timashev: ASC, hughes: ASC,
+  'university-hall': ASC, derby: ASC, hagerty: ASC, denney: ASC, dulles: ASC, hopkins: ASC, hayes: ASC, journalism: ASC,
+  townshend: ASC, sullivant: ASC, drake: ASC, prb: ASC, jennings: ASC, aronoff: ASC, 'bio-sciences': ASC, riffe: ASC,
+  'math-building': ASC, cockins: ASC, arps: ASC,
+  'ag-admin': CFAES, 'animal-science': CFAES, 'ag-eng': CFAES, kottman: CFAES, howlett: CFAES,
+  'parker-food': CFAES, plumb: CFAES, dakan: CFAES, waterman: CFAES,
+  meiling: MED, graves: MED, hamilton: MED, brt: MED, atwell: MED,
+  newton: 'College of Nursing',
+  cunz: 'College of Public Health',
+  postle: 'College of Dentistry',
+  parks: 'College of Pharmacy',
+  vmab: 'College of Veterinary Medicine',
+  page: 'John Glenn College of Public Affairs',
+  drinko: 'Moritz College of Law',
+  stillman: 'College of Social Work',
+  ramseyer: 'College of Education and Human Ecology', campbell: 'College of Education and Human Ecology',
+};
+
+export function collegeForBuilding(buildingId: string): string | null {
+  return BUILDING_COLLEGE[buildingId] ?? null;
+}
+
+export function canRequestBuilding(buildingId: string, studentCollege: string | null | undefined): boolean {
+  const college = collegeForBuilding(buildingId);
+  return !!college && !!studentCollege && college === studentCollege.trim();
+}
+
 export interface AccessEmail {
   to: string;
   subject: string;

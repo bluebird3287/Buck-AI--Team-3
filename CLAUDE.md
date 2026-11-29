@@ -14,7 +14,8 @@ high-stakes to a human advisor.
 - Stack: React + Vite front end, an Express server (`server.ts`), deployed on Vercel.
 - AI: Claude (via `@anthropic-ai/sdk`) powers the advising chat and the 4-year
   roadmap. The server reads `ANTHROPIC_API_KEY`; without it, built-in fallback
-  answers are served.
+  answers are served. The advising chat runs on Claude Sonnet 5.5 (`CHAT_MODEL` in `server.ts`)
+  for faster replies; report parsing, advisor summaries and the 4-year plan use Opus 5.5 (`CLAUDE_MODEL`).
 - Env var names are Vite-style: `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`
   (public). `ANTHROPIC_API_KEY` and `SUPABASE_SECRET_KEY` are server-only and never
   get a `VITE_` prefix.
@@ -300,6 +301,12 @@ college fallback, shown as "Confirm with office"; unmapped buildings fall back t
 BuckAI writes the request email and the student sends it from their own OSU email (Outlook web,
 mail app, or copy). `building_access_requests` tracks each request (RLS: students see, update and
 delete only their own). Never put the 19-digit BuckID number in an email (OSU restricted data).
+
+- Students can only request buildings that belong to their own college (`student_profiles.college`):
+  `BUILDING_COLLEGE` / `canRequestBuilding()` in `buildingAccess.ts` filter the tab and the chat, and
+  `public.building_colleges` + the insert policy enforce it in the database (migration 20261121170334;
+  a trigger stops a saved request from being moved to another building). Buildings no college runs
+  (Enarson, Bricker, Pomerene, Ohio Union, RPAC, ...) can't be requested. Keep the two maps in sync.
 
 ## Advising requests and advisors
 
