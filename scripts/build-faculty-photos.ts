@@ -7,7 +7,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { lookupFisherHeadshot } from '../src/lib/advisorPhoto';
+import { hasOpicPhoto, lookupFisherHeadshot } from '../src/lib/advisorPhoto';
 
 const root = path.resolve(import.meta.dirname, '..');
 const read = (f: string) => JSON.parse(fs.readFileSync(path.join(root, 'src/data', f), 'utf8')).faculty as {
@@ -32,24 +32,6 @@ const everyone = [
       .filter((u): u is string => !!u),
   ),
 ].sort();
-
-// OPIC answers 200 with the photo, or redirects to the buckeye leaf when there's none.
-async function hasOpicPhoto(u: string): Promise<boolean> {
-  for (let attempt = 0; attempt < 2; attempt++) {
-    try {
-      const res = await fetch(`https://opic.osu.edu/${u}?aspect=p&width=150`, {
-        method: 'HEAD',
-        redirect: 'manual',
-        headers: { 'User-Agent': 'BuckAI-faculty-photos' },
-        signal: AbortSignal.timeout(10000),
-      });
-      return res.status === 200 && (res.headers.get('content-type') ?? '').startsWith('image/');
-    } catch {
-      // retry once
-    }
-  }
-  return false;
-}
 
 async function pool<T>(items: T[], size: number, fn: (item: T) => Promise<void>) {
   let next = 0;

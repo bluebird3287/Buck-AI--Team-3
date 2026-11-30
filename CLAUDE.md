@@ -393,8 +393,10 @@ advisors see all and decide). There is no sample data.
   (Vercel cron with `CRON_SECRET`, or by hand with `Authorization: Bearer $EVENTS_WRITE_TOKEN`). Lecturers and anyone
   the directory doesn't list as advising are still skipped. Rows added by hand are `verified_source = 'manual'`.
 - `advisors.photo_url`: OSU's Find People directory has no photos, so it's the headshot from the advisor's public
-  Fisher staff page (`src/lib/advisorPhoto.ts`, fisher.osu.edu/people/name.#). Only the URL is stored, in Supabase,
-  never in this repo; no headshot = initials. Other colleges' staff pages aren't covered yet.
+  Fisher staff page, else their OPIC photo (`lookupAdvisorPhoto` in `src/lib/advisorPhoto.ts`). Only the URL is stored,
+  in Supabase; no photo = initials. Shown in the Advisor Center header and on the student's Advisor Scheduling tab
+  (`AiChatWidget`; falls back to `facultyPhotoUrl(advisorEmail)` when the advisor isn't on BuckAI).
+  `AdvisorSchedulingView.tsx` is unused; the live tab is in `AiChatWidget`.
 - Students: the advisor named on the Advising Report is looked up in the directory when the report is read
   (`student_profiles.advisor_directory`: username, email, name, title, office; `{username: null}` = not found).
   Older profiles are looked up once on sign-in (`/api/advisor-lookup`). The student sees that advisor's real

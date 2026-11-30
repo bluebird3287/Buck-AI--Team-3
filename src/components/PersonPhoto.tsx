@@ -10,10 +10,10 @@ const initialsOf = (name: string) =>
     .join('')
     .toUpperCase();
 
-// A professor's photo (src/lib/facultyPhoto.ts); initials when there isn't one or it fails to load.
-export const PersonPhoto: React.FC<{ name: string; url: string | null; size?: 'sm' | 'md' }> = ({ name, url, size = 'md' }) => {
+// A professor's or advisor's photo (src/lib/facultyPhoto.ts, advisors.photo_url); initials when there isn't one or it fails to load.
+export const PersonPhoto: React.FC<{ name: string; url: string | null; size?: 'sm' | 'md' | 'lg' }> = ({ name, url, size = 'md' }) => {
   const [failed, setFailed] = useState(false);
-  const box = size === 'sm' ? 'w-8 h-8 text-[10px]' : 'w-11 h-11 text-xs';
+  const box = size === 'sm' ? 'w-8 h-8 text-[10px]' : size === 'lg' ? 'w-14 h-14 text-sm' : 'w-11 h-11 text-xs';
   if (url && !failed)
     return (
       <img

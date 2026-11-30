@@ -1,7 +1,7 @@
 // An advisor's or professor's headshot from their public college staff page — server-side only.
 // Ohio State's Find People directory has no photos, so we use the college's own profile page.
-// Only Fisher (the pilot) is covered: https://fisher.osu.edu/people/<name.#> shows an
-// <img alt="Headshot of ..."> served from Fisher's file bucket. No page or no headshot = null (initials).
+// Fisher: https://fisher.osu.edu/people/<name.#> shows an <img alt="Headshot of ..."> served from Fisher's file
+// bucket. Everyone else falls back to OPIC (below). Neither = null (initials).
 // Only image URLs are stored, never images: advisors' in public.advisors.photo_url, faculty's in
 // src/data/facultyPhotos.json (public Fisher profile photos, like the public directory in fisherFaculty.json).
 
@@ -33,5 +33,29 @@ export async function lookupFisherHeadshot(username: string): Promise<string | n
   }
 }
 
-// Advisors and faculty use the same Fisher profile pages.
-export const lookupAdvisorPhoto = lookupFisherHeadshot;
+// OPIC (opic.osu.edu), Ohio State's self-service avatar service: the person uploads their own photo. It answers
+// 200 with the photo, or redirects to a buckeye leaf when there's none (or they opted out).
+export const opicUrl = (username: string) => `https://opic.osu.edu/${username}?aspect=p&width=150`;
+export async function hasOpicPhoto(username: string): Promise<boolean> {
+  const u = username.trim().toLowerCase();
+  if (!/^[a-z-]+\.[0-9]+$/.test(u)) return false;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const res = await fetch(opicUrl(u), {
+        method: 'HEAD',
+        redirect: 'manual',
+        headers: { 'User-Agent': 'BuckAI-faculty-photos' },
+        signal: AbortSignal.timeout(10000),
+      });
+      return res.status === 200 && (res.headers.get('content-type') ?? '').startsWith('image/');
+    } catch {
+      // retry once
+    }
+  }
+  return false;
+}
+
+// An advisor's photo: their Fisher profile headshot, else their OPIC photo, else null (initials).
+export async function lookupAdvisorPhoto(username: string): Promise<string | null> {
+  return (await lookupFisherHeadshot(username)) ?? ((await hasOpicPhoto(username)) ? opicUrl(username.trim().toLowerCase()) : null);
+}

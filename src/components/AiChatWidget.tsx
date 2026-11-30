@@ -32,7 +32,9 @@ import {
   Newspaper,
 } from 'lucide-react';
 import { StudentProfile, Semester, AdvisorSlot } from '../data/sampleData';
-import { describeSlot, MatchSlot, studentFromProfile, submitRequest, toAdvisorSlot, useAdvisingState } from '../lib/advising';
+import { advisorById, describeSlot, MatchSlot, studentFromProfile, submitRequest, toAdvisorSlot, useAdvisingState } from '../lib/advising';
+import { facultyPhotoUrl } from '../lib/facultyPhoto';
+import { PersonPhoto } from './PersonPhoto';
 import { ScheduleMatcher } from './scheduling/ScheduleMatcher';
 import { HighStakesDecisionCard, HighStakesDecisionData } from './HighStakesDecisionCard';
 import type { ChatAction } from '../lib/chatIntents';
@@ -187,6 +189,8 @@ export const AiChatWidget: React.FC<AiChatWidgetProps> = ({
   const advisingState = useAdvisingState();
   const myEmail = studentFromProfile(profile).email;
   const myAppointment = advisingState.requests.find((r) => r.appointment && r.student.email === myEmail) ?? null;
+  // The advisor's photo: from their advisor record (Fisher headshot or OPIC), else the faculty photo list; else initials
+  const advisorPhoto = advisorById(advisingState, advisingState.myAdvisorId)?.photoUrl ?? facultyPhotoUrl(profile.advisorEmail);
 
   // Send the decision into the advisor's approval queue; BuckAI checks it first.
   const queueForAdvisor = (decision: HighStakesDecisionData) => {
@@ -1007,9 +1011,7 @@ export const AiChatWidget: React.FC<AiChatWidgetProps> = ({
             {/* Context Card */}
             <div className="bg-white rounded-lg border border-gray-200 p-5 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div className="flex items-start space-x-3.5">
-                <div className="w-11 h-11 rounded-full bg-red-100 text-[#ba0c2f] font-bold flex items-center justify-center text-sm shrink-0 border border-red-200">
-                  {(profile.advisorName || 'Advisor').split(/[\s,]+/).filter((w) => /^[A-Z]/.test(w)).slice(0, 2).map((w) => w[0]).join('')}
-                </div>
+                <PersonPhoto name={(profile.advisorName || 'Advisor').split(',')[0]} url={advisorPhoto} size="lg" />
                 <div>
                   <h3 className="font-bold text-sm sm:text-base text-gray-900">{profile.advisorName}</h3>
                   <p className="text-xs text-gray-600">{profile.advisorTitle}</p>
