@@ -1,3 +1,4 @@
+import { authHeaders } from '../lib/tracking';
 import React, { useState } from 'react';
 import { Plus, Trash2, Loader2, X, FileUp, CheckCircle2, ExternalLink } from 'lucide-react';
 import { Semester } from '../data/sampleData';
@@ -160,7 +161,7 @@ export const MyClassesEditor: React.FC<MyClassesEditorProps> = ({ library, initi
     try {
       const res = await fetch('/api/parse-advising-report', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...(await authHeaders()) },
         body: JSON.stringify({ fileBase64: await fileToBase64(file), mediaType: file.type }),
       });
       const data = await res.json().catch(() => ({}));

@@ -335,6 +335,38 @@ async function recordEvent(event: TrackedEvent, actorId: string, ref: string | n
   if (error) console.error('[events] write failed:', error.message);
 }
 
+// ai_fallback: an AI feature answered without Claude. Counted so a bad or out-of-credit key shows up in the
+// stats instead of in students' chats. Stores only the feature and a coarse reason, never the error text.
+type AiFeature = 'chat' | 'report' | 'review' | 'plan';
+function fallbackReason(error: any): string {
+  const status = Number(error?.status);
+  const msg = String(error?.message ?? '');
+  if (/not configured/i.test(msg)) return 'no_key';
+  if (status === 401 || status === 403) return 'auth';
+  if (/credit balance|billing|spend limit|usage limit/i.test(msg)) return 'credits';
+  if (status === 429) return 'rate_limit';
+  if (status === 529 || status >= 500) return 'overloaded';
+  if (error?.name === 'TimeoutError' || error?.name === 'APIConnectionTimeoutError' || /timed? ?out/i.test(msg)) return 'timeout';
+  if (error instanceof SyntaxError) return 'bad_output';
+  return 'other';
+}
+async function recordAiFallback(req: express.Request, feature: AiFeature, error: unknown) {
+  const token = process.env.EVENTS_WRITE_TOKEN;
+  if (!eventsDb || !token) return;
+  try {
+    const user = await requestUser(req);
+    const { error: dbError } = await eventsDb.rpc('record_ai_fallback', {
+      p_token: token,
+      p_actor_id: user?.id ?? 'anonymous',
+      p_feature: feature,
+      p_reason: fallbackReason(error),
+    });
+    if (dbError) console.error('[events] ai_fallback write failed:', dbError.message);
+  } catch (err: any) {
+    console.error('[events] ai_fallback write failed:', err?.message);
+  }
+}
+
 // "This Week at Ohio State" newsletter (public, like Student Organizations). One issue per week from Ohio State's
 // Student Life calendar and Athletics schedule (src/lib/newsletter.ts). Rebuilt every 6 hours so new events show up;
 // a new issue starts on its own each Monday (Eastern).
@@ -611,6 +643,7 @@ Provide an authoritative, friendly, highly specific OSU advising response follow
     res.json(parsed);
   } catch (error: any) {
     console.warn('Claude API unavailable, providing grounded curriculum fallback:', error?.message);
+    await recordAiFallback(req, 'chat', error);
     const textLower = (req.body?.message || '').toLowerCase();
     const isHold = textLower.includes('hold') || textLower.includes('lock');
     const isMarcSmith = textLower.includes('marc smith') || textLower.includes('smith') || textLower.includes('evaluat') || (textLower.includes('accounting') && (textLower.includes('work') || textLower.includes('class') || textLower.includes('hard') || textLower.includes('recommend')));
@@ -757,6 +790,7 @@ app.post('/api/parse-advising-report', async (req, res) => {
       return res.status(400).json({ error: 'Upload your advising report as a PDF or an image (PNG/JPG).' });
     }
     if (!process.env.ANTHROPIC_API_KEY) {
+      await recordAiFallback(req, 'report', new Error('ANTHROPIC_API_KEY not configured'));
       return res.status(503).json({ error: 'Report reading is not available right now. Please add your classes by hand.' });
     }
 
@@ -804,6 +838,7 @@ app.post('/api/parse-advising-report', async (req, res) => {
     });
   } catch (error: any) {
     console.error('Advising report parse failed:', error?.message);
+    await recordAiFallback(req, 'report', error);
     res.status(500).json({ error: "Couldn't read that report. Please try again, or add your classes by hand." });
   }
 });
@@ -962,6 +997,7 @@ ${JSON.stringify(
     });
   } catch (error: any) {
     console.warn('Advisor review fallback:', error?.message);
+    await recordAiFallback(req, 'review', error);
     res.json(fallback);
   }
 });
@@ -1041,6 +1077,7 @@ ${JSON.stringify(currentRoadmap || {})}
     res.json(parsed);
   } catch (error: any) {
     console.error('Error generating roadmap:', error);
+    await recordAiFallback(req, 'plan', error);
     res.status(500).json({ error: 'Failed to generate roadmap', message: error?.message });
   }
 });

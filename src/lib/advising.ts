@@ -1,3 +1,4 @@
+import { authHeaders } from './tracking';
 import { useEffect, useSyncExternalStore } from 'react';
 import { supabase } from './supabase';
 import type { AdvisorSlot, StudentProfile } from '../data/sampleData';
@@ -770,7 +771,7 @@ async function runAiReview(request: AdvisingRequest) {
   try {
     const res = await fetch('/api/advisor-summary', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...(await authHeaders()) },
       body: JSON.stringify({ request }),
     });
     if (!res.ok) throw new Error(`Server status ${res.status}`);

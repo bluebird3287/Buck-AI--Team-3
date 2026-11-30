@@ -430,6 +430,11 @@ with the time, a random browser ID (the account ID once signed in), the first-vi
   `trackAction()` in the browser, and the server saves them only for a verified signed-in account.
   `advisor_booked` (`advising_requests.category = 'appointment'`) and `advisor_escalated` (any other
   category) come from trigger `on_advising_request_record_event`. Track actions, not every click.
+- `ai_fallback` (migration 20261130020000): an AI feature answered without Claude. `events.detail` is `<feature>:<reason>`
+  (features `chat`, `report`, `review`, `plan`; reasons `no_key`, `auth`, `credits`, `rate_limit`, `overloaded`, `timeout`,
+  `bad_output`, `other`), written by `recordAiFallback()` in `server.ts` through `record_ai_fallback()` (same server token).
+  It exists because a dead `ANTHROPIC_API_KEY` silently served canned answers for days in Nov 2026. A run of `auth` or
+  `credits` means the key needs replacing. It's not a funnel step; leave it out of "interacted" counts.
 - The first `?ref=` tag is kept in localStorage and sent as sign-up metadata; trigger
   `on_auth_user_created_record_event` on `auth.users` writes the `sign_up` row, so the tag survives
   opening the confirmation email on another device.

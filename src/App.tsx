@@ -561,7 +561,7 @@ export default function App({ profile, initialRoadmap, onRoadmapChange, curricul
           : requirementsSummary;
         const response = await fetch('/api/roadmap-generate', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', ...(await authHeaders()) },
           body: JSON.stringify({ prompt, studentProfile: student, currentRoadmap: plan, requirementsSummary: summary }),
         });
         if (!response.ok) throw new Error('Roadmap API error');
