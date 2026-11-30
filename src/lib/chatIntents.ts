@@ -10,7 +10,7 @@ import type { HighStakesDecisionData, DecisionType } from '../components/HighSta
 import { Curriculum, DegreeAudit, catalogCourse, coursesRequiring, requirementsUsing } from './requirements';
 import { ORG_QUESTION, orgTopic } from './studentOrgs';
 
-export type ChatTab = 'chat' | 'roadmap' | 'requirements' | 'whatif' | 'rmp' | 'officeHours' | 'advisor' | 'seatAlerts' | 'studyAccess' | 'orgs' | 'aid';
+export type ChatTab = 'chat' | 'roadmap' | 'requirements' | 'whatif' | 'rmp' | 'officeHours' | 'advisor' | 'seatAlerts' | 'studyAccess' | 'orgs' | 'aid' | 'news';
 
 export const TAB_LABELS: Record<ChatTab, string> = {
   chat: 'Advising Assistant',
@@ -24,6 +24,7 @@ export const TAB_LABELS: Record<ChatTab, string> = {
   studyAccess: 'After-Hours Study Access',
   orgs: 'Student Organizations',
   aid: 'Scholarships & FAFSA',
+  news: 'This Week at Ohio State',
 };
 
 // A button under a chat reply. `tab` opens a panel tab; 'profile' opens the My classes editor.
@@ -74,6 +75,8 @@ const REQUIREMENTS =
 const OFFICE_HOURS = /\boffice hours?\b|\b(when|where) (can|could|do) i (meet|see|find|talk to) (my )?(professor|prof|instructor|ta|teaching assistant)\b|\b(ta|teaching assistant)'?s? (hours|office|email)\b|\b(email|contact) (my )?(professor|prof|instructor|ta)\b/;
 const WHO_TEACHES = /\bwho (teaches|is teaching|'s teaching|is my (professor|prof|instructor|ta))\b|\bwho('s| is) my (professor|prof|instructor|ta|teaching assistant)\b|\b(my|the) (professor|prof|instructor)('s)? (name|email)\b/;
 const AID_QUESTION = /\bscholarships?\b|\bfafsa\b|\bfinancial aid\b|\bscholarship universe\b|\b(pell|ocog) grant\b|\bstudent loans?\b|\bwork[- ]study\b|\bsap (status|suspension|appeal)\b|\bpay(ing)? for (college|school|tuition)\b/;
+const EVENTS_QUESTION =
+  /\b(what('s| is)|anything|things?|events?|something) (happening|going on|to do|fun)\b[^.?!]{0,30}\b(campus|this week(end)?|tonight|on campus|at (ohio state|osu))\b|\b(campus|osu|ohio state) events\b|\bevents? (this|next) week(end)?\b|\b(home )?games? this week(end)?\b|\bnewsletter\b/;
 // "Do I have an advisor meeting?", "what classes am I watching?": the AI answers from the tab's data
 const STATUS_QUESTION = /^(do|did|does|have|has|is|are|am|what|which|when|where|any)\b[^.!]*\?*$/;
 const APPOINTMENT_STATUS = /\b(my|an?|the) (advis[oe]r )?(appointment|meeting)\b|\bmeeting with (my|the) advis[oe]r\b|\bappointment with (my|the) advis[oe]r\b/;
@@ -92,6 +95,7 @@ const TAB_WORDS: [RegExp, ChatTab][] = [
   [/office hours/, 'officeHours'],
   [/student org|organizations|clubs/, 'orgs'],
   [/scholarship|fafsa|financial aid/, 'aid'],
+  [/newsletter|this week at ohio state|campus events/, 'news'],
   [/what[- ]if|minor audit/, 'whatif'],
   [/degree requirements|requirements tab|degree audit/, 'requirements'],
   [/4[- ]year|four[- ]year|degree plan|roadmap/, 'roadmap'],
@@ -180,6 +184,15 @@ export function detectNavigation(text: string): NavigationIntent | null {
   if (ORG_QUESTION.test(t)) {
     const topic = orgTopic(t);
     return { id: 'orgs', handleLocally: false, action: { label: 'Browse student organizations', tab: 'orgs', note: topic || undefined }, reply: '' };
+  }
+  // Campus events this week: the newsletter tab answers it, no AI needed
+  if (EVENTS_QUESTION.test(t)) {
+    return {
+      id: 'news',
+      handleLocally: true,
+      action: { label: 'Open This Week at Ohio State', tab: 'news', autoOpen: true },
+      reply: "I've opened **This Week at Ohio State**: this week's top campus events, home games, and what's on all week, from Ohio State's Student Life and Athletics calendars.",
+    };
   }
   // Scholarships, the FAFSA, and financial aid: the AI answers; the button opens the Scholarships & FAFSA tab
   if (AID_QUESTION.test(t)) return { id: 'aid', handleLocally: false, action: { label: 'Open Scholarships & FAFSA', tab: 'aid' }, reply: '' };

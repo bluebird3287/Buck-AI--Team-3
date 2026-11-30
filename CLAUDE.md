@@ -291,7 +291,7 @@ when the AI is down; the AI's `openTab` / `bookingReason` and `highStakesDecisio
   meeting?", "what am I watching?") go to the AI with that data plus a button, not a canned reply.
   The seat-alert watch list lives in `App.tsx` so it survives switching tabs.
 - Tab order: Advising Assistant, 4-Year Degree Plan, What-If Minor Audit, Degree Requirements,
-  Faculty Evaluations, Student Organizations, Advisor Scheduling, Seat Alerts, Office Hours, After-Hours Study Access,
+  Faculty Evaluations, Student Organizations, This Week at Ohio State, Advisor Scheduling, Seat Alerts, Office Hours, After-Hours Study Access,
   Scholarships & FAFSA.
 
 ## Student organizations
@@ -310,6 +310,20 @@ the Ohio Union's public directory API behind https://activities.osu.edu/involvem
 - Chat: `ORG_QUESTION` (clubs, orgs, Greek life, honor societies, "get involved") gives a button that opens the tab
   on the question's topic. `server.ts` adds "Student organizations": the best matches for the question, or for the
   student's major when the question is generic ("what clubs should I join?"), and the AI recommends only those.
+
+## This Week at Ohio State (weekly newsletter)
+
+`CampusNewsletterView` (tab `news`, public like Student Organizations) shows a short weekly issue built by `GET /api/newsletter`
+from two public Ohio State feeds (`src/lib/newsletter.ts`): the Office of Student Life events RSS (activities.osu.edu, ~10 days
+ahead) and the Athletics schedule ICS (ohiostatebuckeyes.com, home games only). One issue per Monday–Sunday week, Eastern time
+(from Saturday on it's next week's issue); the server rebuilds it every 6 hours and the CDN caches it, so a new issue starts
+on its own each Monday with no cron or database. Sections: up to 4 top picks (scored from the feed's tags, one per category),
+home games, "All week long" (anything on 3+ days, listed once), and up to 6 more.
+
+- The feeds have no event photos: each category uses a photo of an OSU landmark in `public/newsletter/` (Wikimedia Commons,
+  CC BY-SA / public domain). Credits are in `PHOTO_CREDITS` and the tab's footer; keep them when swapping a photo.
+- Chat: `EVENTS_QUESTION` in `chatIntents.ts` ("what's happening on campus this week?") opens the tab without the AI, and the
+  AI can set `openTab: 'news'`. The AI never sees the event list, so it must not name events.
 
 ## Scholarships & FAFSA
 

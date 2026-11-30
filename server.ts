@@ -12,6 +12,7 @@ import { ORG_QUESTION, describeOrgsFor, type StudentOrgData } from './src/lib/st
 import { admissionFacts } from './src/lib/admissions.js';
 import { busyBlocksFromIcs, normalizeFeedUrl, IMPORT_WEEKS } from './src/lib/ics.js';
 import { lookupAdvisorByName, lookupUsername, toAdvisor } from './src/lib/osuDirectory.js';
+import { fetchIssue, issueWindow, type NewsletterIssue } from './src/lib/newsletter.js';
 
 dotenv.config();
 
@@ -185,7 +186,7 @@ You MUST ALWAYS respond with a valid JSON object matching this schema:
     "escalateRecommended": true
   },
   "suggestedActions": ["array of 2-4 concise next action strings"],
-  "openTab": "'advisor' | 'seatAlerts' | 'studyAccess' | 'rmp' | 'officeHours' | 'orgs' | 'whatif' | 'requirements' | 'roadmap' | 'aid' | null (the panel tab that handles this request; BuckAI shows a button to it)",
+  "openTab": "'advisor' | 'seatAlerts' | 'studyAccess' | 'rmp' | 'officeHours' | 'orgs' | 'whatif' | 'requirements' | 'roadmap' | 'aid' | 'news' | null (the panel tab that handles this request; BuckAI shows a button to it)",
   "bookingReason": "string or null (when openTab is 'advisor': what the student wants to discuss, in their words, e.g. 'Whether to drop ACCTMIS 2300')",
   "roadmapRequest": {
     "build": boolean (true when the student asks you to build, create, generate, fill in, redo, rebalance, or otherwise change their 4-year plan / roadmap / schedule of future terms),
@@ -224,6 +225,7 @@ Sending the student to the right place: set "openTab" when a tab in this panel d
 - 'officeHours': office hours, who teaches their class, or how to reach a professor or TA. Answer from "Instructors and office hours" (names, times, place, email exactly as given; if they haven't picked their instructor, list each one). Most syllabi don't list office hours: then say so, give the instructor's email if listed, and point them to Carmen. Never guess hours.
 - 'whatif': comparing or exploring minors.
 - 'orgs': clubs, student organizations, honor societies, club sports, Greek life, or getting involved. Recommend only organizations listed under "Student organizations" (names, meeting times, membership, dues, and contacts exactly as given), say why each fits the student, and say how to join. Never invent an organization or its details; if none match, say so and point them to the Student Organizations tab to search. Officer contacts are on each org's official listing. Most club sports teams and intramurals are run by Recreational Sports (recsports.osu.edu), not this directory, so send club-sport questions there when none are listed.
+- 'news': campus events, things to do this week or weekend, home games, or the weekly newsletter. The "This Week at Ohio State" tab lists this week's events from Ohio State's Student Life calendar and Athletics schedule; you don't see that list, so never name or invent specific events, dates, or games: send them to the tab.
 - 'aid': scholarships, Scholarship Universe, the FAFSA, grants, loans, work-study, paying for school, or how a class decision affects their aid. Use only these facts (from Ohio State Student Financial Aid, sfa.osu.edu, for the 2027-2028 aid year): the FAFSA opened October 1, 2026 at StudentAid.gov; Ohio State's school code is 003090; Scholarship Universe (osu.scholarshipuniverse.com, sign in with the OSU username) opens December 1, 2026; the priority date for both the FAFSA and most university scholarships is February 1, 2027 (some colleges set their own dates); the 2027-28 FAFSA uses 2025 tax information, and the student and each contributor (e.g. a parent) need their own StudentAid.gov account and must give consent; verification requests show on the BuckeyeLink To Do list, and aid is accepted in BuckeyeLink; the FAFSA is filed every year. Satisfactory Academic Progress for undergraduates: cumulative GPA 1.80 by the end of the first year and 2.00 after that, completing at least 67% of attempted hours, and finishing within 150% of the hours the degree requires (all attempted hours count). Many scholarships and full grant amounts assume full-time enrollment (12+ credit hours), so before dropping below 12 hours the student should check with Student Financial Aid (614-292-0300). Never estimate award amounts, eligibility for a specific scholarship, or Expected/Student Aid Index numbers; send those to Student Financial Aid. BuckAI can't apply to scholarships or file the FAFSA for them yet (Scholarship Universe has no way for other apps to connect); the Scholarships & FAFSA tab links there, tracks their FAFSA steps, and shows how their record lines up with keeping aid.
 - 'requirements': what they still need to graduate.
 - 'roadmap': looking at their 4-year plan.
@@ -331,6 +333,32 @@ async function recordEvent(event: TrackedEvent, actorId: string, ref: string | n
   const { error } = await eventsDb.rpc('record_event', { p_token: token, p_event: event, p_actor_id: actorId, p_ref: ref });
   if (error) console.error('[events] write failed:', error.message);
 }
+
+// "This Week at Ohio State" newsletter (public, like Student Organizations). One issue per week from Ohio State's
+// Student Life calendar and Athletics schedule (src/lib/newsletter.ts). Rebuilt every 6 hours so new events show up;
+// a new issue starts on its own each Monday (Eastern).
+const NEWSLETTER_TTL_MS = 6 * 3600_000;
+let newsletterCache: { issue: NewsletterIssue; at: number } | null = null;
+app.get('/api/newsletter', async (_req, res) => {
+  try {
+    const now = new Date();
+    const { issueKey } = issueWindow(now);
+    const fresh = newsletterCache && newsletterCache.issue.issueKey === issueKey && now.getTime() - newsletterCache.at < NEWSLETTER_TTL_MS;
+    if (!fresh) {
+      const issue = await fetchIssue(now);
+      const empty = issue.picks.length + issue.games.length + issue.allWeek.length + issue.more.length === 0;
+      // If both feeds are down, keep serving this week's last good issue
+      if (!(empty && newsletterCache?.issue.issueKey === issueKey)) newsletterCache = { issue, at: now.getTime() };
+    }
+    const issue = newsletterCache!.issue;
+    // Shared by everyone, so the CDN can hold it too
+    res.set('Cache-Control', issue.unavailable.length ? 'no-store' : 'public, max-age=900, s-maxage=21600, stale-while-revalidate=86400');
+    res.json(issue);
+  } catch (err) {
+    console.error('[newsletter] failed:', (err as Error).message);
+    res.status(502).json({ error: "Couldn't reach Ohio State's event calendars right now." });
+  }
+});
 
 app.post('/api/events', async (req, res) => {
   try {
