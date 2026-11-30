@@ -372,8 +372,17 @@ advisors see all and decide). There is no sample data.
   Ohio State's public directory (`src/lib/osuDirectory.ts`, Find People JSON). If their job there is academic
   advising, `enroll_advisor()` (server token only, same as `record_event`) creates their row with the directory's
   name, title and office, and assigns them requests their students already sent. Being named on a student's
-  report is not enough (students write their own profiles). Anyone else (a lecturer who advises, a non-OSU demo
+  report is not enough on its own (students write their own profiles): the directory must confirm the advising job. Anyone else (a lecturer who advises, a non-OSU demo
   login) is added by hand: insert a row (email lowercase); non-OSU emails also need `is_allowed_signup`.
+- Advisors don't have to sign in first (migration 20261130010000): every advisor named on a student's report whose
+  directory entry lists an academic-advising job is pre-created by `preenroll_advisor()` (server token only), marked
+  `verified_source = 'osu_directory'` ("Verified OSU advisor" badge in the Advisor Center), and given the requests their
+  students already sent. It runs when a report is read or looked up, and for everyone daily via `/api/advisor-sync`
+  (Vercel cron with `CRON_SECRET`, or by hand with `Authorization: Bearer $EVENTS_WRITE_TOKEN`). Lecturers and anyone
+  the directory doesn't list as advising are still skipped. Rows added by hand are `verified_source = 'manual'`.
+- `advisors.photo_url`: OSU's Find People directory has no photos, so it's the headshot from the advisor's public
+  Fisher staff page (`src/lib/advisorPhoto.ts`, fisher.osu.edu/people/name.#). Only the URL is stored, in Supabase,
+  never in this repo; no headshot = initials. Other colleges' staff pages aren't covered yet.
 - Students: the advisor named on the Advising Report is looked up in the directory when the report is read
   (`student_profiles.advisor_directory`: username, email, name, title, office; `{username: null}` = not found).
   Older profiles are looked up once on sign-in (`/api/advisor-lookup`). The student sees that advisor's real

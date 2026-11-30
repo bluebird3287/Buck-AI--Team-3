@@ -24,6 +24,12 @@
       ]
     }
   ],
+  "crons": [
+    {
+      "path": "/api/advisor-sync",
+      "schedule": "0 9 * * *"
+    }
+  ],
   "functions": {
     "api/index.ts": {
       "maxDuration": 300,

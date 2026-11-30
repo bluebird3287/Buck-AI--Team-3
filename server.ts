@@ -11,7 +11,8 @@ import { codesIn, describeCourses, summarizeReviews } from './src/lib/courseFact
 import { ORG_QUESTION, describeOrgsFor, type StudentOrgData } from './src/lib/studentOrgs.js';
 import { admissionFacts } from './src/lib/admissions.js';
 import { busyBlocksFromIcs, normalizeFeedUrl, IMPORT_WEEKS } from './src/lib/ics.js';
-import { lookupAdvisorByName, lookupUsername, toAdvisor } from './src/lib/osuDirectory.js';
+import { lookupAdvisorByName, lookupUsername, toAdvisor, type DirectoryAdvisor } from './src/lib/osuDirectory.js';
+import { lookupAdvisorPhoto } from './src/lib/advisorPhoto.js';
 import { fetchIssue, issueWindow, type NewsletterIssue } from './src/lib/newsletter.js';
 
 dotenv.config();
@@ -415,13 +416,63 @@ app.post('/api/advisor-enroll', async (req, res) => {
   }
 });
 
+// ---- Advisor onboarding from students' reports ----
+// An advisor named on a student's report whose directory entry lists an academic-advising job is created
+// ahead of time (preenroll_advisor, server token only): verified by the directory, students assigned, and
+// their Fisher headshot attached. They're an advisor the first time they sign in.
+async function preenrollAdvisor(adv: DirectoryAdvisor): Promise<boolean> {
+  const writeToken = process.env.EVENTS_WRITE_TOKEN;
+  if (!eventsDb || !writeToken || !adv.isAdvisor) return false;
+  const photo = await lookupAdvisorPhoto(adv.username);
+  const { error } = await eventsDb.rpc('preenroll_advisor', {
+    p_token: writeToken,
+    p_username: adv.username,
+    p_full_name: adv.name,
+    p_title: adv.title,
+    p_office: adv.office,
+    p_photo_url: photo,
+  });
+  if (error) throw new Error(error.message);
+  return true;
+}
+
+// Every advisor named on any student's report, checked against the directory. Run by the daily Vercel
+// cron (Authorization: Bearer CRON_SECRET) or by hand with the events write token.
+app.all('/api/advisor-sync', async (req, res) => {
+  const token = req.headers.authorization?.match(/^Bearer (.+)$/)?.[1];
+  const writeToken = process.env.EVENTS_WRITE_TOKEN;
+  const allowed = !!token && (token === process.env.CRON_SECRET || token === writeToken);
+  if (!allowed) return res.status(401).json({ error: 'not allowed' });
+  if (!eventsDb || !writeToken) return res.status(503).json({ error: 'not configured' });
+  const { data, error } = await eventsDb.rpc('advisor_sync_candidates', { p_token: writeToken });
+  if (error) return res.status(500).json({ error: error.message });
+  const results: { username: string; students: number; status: 'verified' | 'not_an_advisor' | 'not_found' | 'error' }[] = [];
+  for (const c of (data ?? []) as { username: string; students: number }[]) {
+    try {
+      const person = await lookupUsername(c.username);
+      if (!person) {
+        results.push({ username: c.username, students: c.students, status: 'not_found' });
+        continue;
+      }
+      const ok = await preenrollAdvisor(toAdvisor(person));
+      results.push({ username: c.username, students: c.students, status: ok ? 'verified' : 'not_an_advisor' });
+    } catch (err: any) {
+      console.error('[advisor-sync]', c.username, err?.message);
+      results.push({ username: c.username, students: c.students, status: 'error' });
+    }
+  }
+  return res.json({ checked: results.length, verified: results.filter((r) => r.status === 'verified').length, results });
+});
+
 // The advisor a student's report names, looked up in the directory (for profiles saved before this existed).
 app.post('/api/advisor-lookup', async (req, res) => {
   const name = typeof req.body?.name === 'string' ? req.body.name.slice(0, 120) : '';
   if (!name.trim()) return res.json({ advisor: null });
   if (!(await requestUser(req))) return res.status(401).json({ advisor: null });
   try {
-    return res.json({ advisor: await lookupAdvisorByName(name) });
+    const advisor = await lookupAdvisorByName(name);
+    if (advisor?.isAdvisor) await preenrollAdvisor(advisor).catch((e) => console.error('[advisor-preenroll]', e?.message));
+    return res.json({ advisor });
   } catch (err: any) {
     console.error('[advisor-lookup]', err?.message);
     return res.status(502).json({ advisor: null });
@@ -728,6 +779,8 @@ app.post('/api/parse-advising-report', async (req, res) => {
     const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
     const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : null);
     const seasons = ['Autumn', 'Spring', 'Summer'];
+    const advisorDirectory = str(parsed.advisorName) ? await lookupAdvisorByName(parsed.advisorName).catch(() => null) : null;
+    if (advisorDirectory?.isAdvisor) await preenrollAdvisor(advisorDirectory).catch((e) => console.error('[advisor-preenroll]', e?.message));
     res.json({
       fullName: str(parsed.fullName),
       major: str(parsed.major),
@@ -738,7 +791,7 @@ app.post('/api/parse-advising-report', async (req, res) => {
       earnedCredits: num(parsed.earnedCredits),
       advisorName: str(parsed.advisorName),
       // The advisor the report names, from Ohio State's directory (null if not found for certain)
-      advisorDirectory: str(parsed.advisorName) ? await lookupAdvisorByName(parsed.advisorName).catch(() => null) : null,
+      advisorDirectory,
       terms: (Array.isArray(parsed.terms) ? parsed.terms : [])
         .filter((t: any) => seasons.includes(t?.season) && Number.isInteger(t?.year))
         .map((t: any) => ({

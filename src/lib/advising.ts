@@ -134,6 +134,8 @@ export interface Advisor {
   office: string;
   aliases: string[];
   weeklyHours: WeeklyHours;
+  photoUrl: string | null; // headshot from their college staff page; null = show initials
+  verifiedSource: 'osu_directory' | 'manual' | null; // osu_directory = confirmed advisor in OSU's directory
 }
 
 export interface AdvisorCalendar {
@@ -401,6 +403,8 @@ interface AdvisorRow {
   office: string;
   aliases: string[] | null;
   weekly_hours: WeeklyHours | null;
+  photo_url?: string | null;
+  verified_source?: 'osu_directory' | 'manual' | null;
 }
 
 const advisorFromRow = (r: AdvisorRow): Advisor => ({
@@ -411,6 +415,8 @@ const advisorFromRow = (r: AdvisorRow): Advisor => ({
   office: r.office,
   aliases: r.aliases ?? [],
   weeklyHours: r.weekly_hours ?? DEFAULT_WEEKLY_HOURS,
+  photoUrl: r.photo_url ?? null,
+  verifiedSource: r.verified_source ?? null,
 });
 
 const EMPTY: AdvisingState = {
@@ -450,7 +456,7 @@ export async function refreshAdvisingData() {
   const horizon = new Date(today.getTime() + 6 * 7 * 86_400_000);
   const [requests, advisors, meId, myAdvisorId, closed, daysOff, busy, calendars] = await Promise.all([
     supabase.from('advising_requests').select('*').order('submitted_at', { ascending: false }),
-    supabase.from('advisors').select('id, email, full_name, title, office, aliases, weekly_hours').order('full_name'),
+    supabase.from('advisors').select('id, email, full_name, title, office, aliases, weekly_hours, photo_url, verified_source').order('full_name'),
     supabase.rpc('current_advisor_id'),
     supabase.rpc('my_advisor_id'),
     supabase.from('advisor_closed_slots').select('advisor_id, slot_key'),

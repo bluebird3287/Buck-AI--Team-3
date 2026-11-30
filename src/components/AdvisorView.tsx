@@ -1,5 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { Inbox, CalendarDays, CalendarClock, Sparkles, AlertTriangle, CheckCircle2, Search } from 'lucide-react';
+import { Inbox, CalendarDays, CalendarClock, Sparkles, AlertTriangle, CheckCircle2, Search, BadgeCheck } from 'lucide-react';
 import {
   AdvisingRequest,
   ADVISOR,
@@ -66,6 +66,7 @@ export const AdvisorView: React.FC<{ email: string }> = ({ email }) => {
   const { requests, meId } = advising;
   const me = advisorById(advising, meId);
   const advisorName = me?.fullName ?? ADVISOR.name;
+  const [photoFailed, setPhotoFailed] = useState(false);
   const [tab, setTab] = useState<Tab>('approvals');
   const [filter, setFilter] = useState<Filter>('pending');
   const [scope, setScope] = useState<Scope>('mine');
@@ -147,15 +148,36 @@ export const AdvisorView: React.FC<{ email: string }> = ({ email }) => {
           </div>
           <div className="flex items-center gap-3">
             <div className="text-right">
-              <p className="text-sm font-semibold text-gray-900">{advisorName}</p>
+              <p className="text-sm font-semibold text-gray-900 flex items-center justify-end gap-1.5">
+                {advisorName}
+                {me?.verifiedSource === 'osu_directory' && (
+                  <span
+                    className="inline-flex items-center gap-1 rounded-full bg-green-50 border border-green-200 px-2 py-0.5 text-[11px] font-semibold text-green-800"
+                    title="Confirmed as an academic advisor in Ohio State's Find People directory"
+                  >
+                    <BadgeCheck className="w-3.5 h-3.5" aria-hidden />
+                    Verified OSU advisor
+                  </span>
+                )}
+              </p>
               <p className="text-xs text-gray-600">
                 {me?.title ?? ADVISOR.title} · {me?.office ?? ADVISOR.office}
               </p>
               <p className="text-xs text-gray-500">Signed in as {email}</p>
             </div>
-            <div className="w-10 h-10 rounded-full bg-[#ba0c2f] text-white font-bold flex items-center justify-center" aria-hidden>
-              {initials(advisorName)}
-            </div>
+            {me?.photoUrl && !photoFailed ? (
+              <img
+                src={me.photoUrl}
+                alt={`Photo of ${advisorName}`}
+                className="w-12 h-12 rounded-full object-cover border border-gray-200"
+                referrerPolicy="no-referrer"
+                onError={() => setPhotoFailed(true)}
+              />
+            ) : (
+              <div className="w-12 h-12 rounded-full bg-[#ba0c2f] text-white font-bold flex items-center justify-center" aria-hidden>
+                {initials(advisorName)}
+              </div>
+            )}
           </div>
         </div>
       </header>
