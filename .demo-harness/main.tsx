@@ -36,13 +36,24 @@ const ascRecord: StudentRecord = {
     { id: 'a26', name: 'Autumn 2026', status: 'in-progress', courses: [c('ECON 4001.01'), c('SPANISH 1103',4), c('PSYCH 2300'), c('PSYCH 3313'), c('HISTORY 2003')], totalCredits: 0, workloadRating: 'Balanced' },
   ] as any,
 };
+// ?student=nursing: a first-year BSN student (College of Nursing) finishing the seven BSN prerequisites
+const nursingRecord: StudentRecord = {
+  full_name: 'Avery Patel', major: 'Nursing (BSN)', minor: null, college: 'College of Nursing',
+  class_standing: 'Freshman', gpa: 3.48, advisor_name: null, advisor_directory: null,
+  degree_id: 'nur-bsn', specialization_ids: [], special_program_ids: [], entry_term: 'autumn-2026', expected_graduation: 'spring-2030',
+  semesters: [
+    { id: 'a26', name: 'Autumn 2026', status: 'in-progress', courses: [c('GENED 1201',1), c('BIOLOGY 1113',4), c('CHEM 1110',5), c('ENGLISH 1110.01'), c('PSYCH 1100')], totalCredits: 0, workloadRating: 'Balanced' },
+    { id: 's27', name: 'Spring 2027', status: 'planned', courses: [c('ANATOMY 2300',4), c('EEOB 2520'), c('SOCIOL 1101'), c('STAT 1450')], totalCredits: 0, workloadRating: 'Balanced' },
+  ] as any,
+};
 const email = 'thompson.1234@osu.edu';
 
 function Harness() {
   const [library, setLibrary] = useState<CurriculumLibrary | null>(null);
   useEffect(() => { loadCurriculum().then(setLibrary).catch((e) => console.warn(e)); }, []);
   const asc = new URLSearchParams(location.search).get('student') === 'asc';
-  const base = asc ? ascRecord : record;
+  const nursing = new URLSearchParams(location.search).get('student') === 'nursing';
+  const base = asc ? ascRecord : nursing ? nursingRecord : record;
   const curriculum = useMemo(
     () => (library ? curriculumFor(library, base.degree_id, { entryTerm: base.entry_term, specialProgramIds: base.special_program_ids ?? [] }) : null),
     [library],
@@ -57,9 +68,10 @@ function Harness() {
   const rec: StudentRecord = useMemo(() => {
     const r = recBase();
     return minorParam ? { ...r, minor: minorParam } : r;
-  }, [spec, withPlan, asc]);
+  }, [spec, withPlan, asc, nursing]);
   function recBase(): StudentRecord {
     if (asc) return { ...ascRecord, semesters: [...ascRecord.semesters, ...(withPlan ? ascPlan : [])] };
+    if (nursing) return nursingRecord;
     return { ...record, specialization_ids: spec ? [spec] : [], semesters: [...record.semesters, ...(withPlan ? fisherPlan : [])] };
   }
   if (!library) return <div style={{ padding: 40 }}>Loading curriculum…</div>;
@@ -71,7 +83,7 @@ function Harness() {
   return (
     <div>
       <div className="bg-[#2c2c2a] text-white text-xs px-4 py-1.5 flex items-center justify-between">
-        <span className="opacity-90">Signed in as {asc ? 'lee.5678@osu.edu' : email} · <span className="capitalize">student</span></span>
+        <span className="opacity-90">Signed in as {asc ? 'lee.5678@osu.edu' : nursing ? 'patel.4321@osu.edu' : email} · <span className="capitalize">student</span></span>
         <div className="flex items-center gap-4"><span className="flex items-center gap-1"><BookOpen className="w-3.5 h-3.5" /> My classes</span><span className="flex items-center gap-1"><LogOut className="w-3.5 h-3.5" /> Sign out</span></div>
       </div>
       <App profile={{ ...toStudentProfile(rec, email), totalRequiredCredits: curriculum?.degree.min_total_credits ?? 121 }}

@@ -19,10 +19,13 @@ const MINOR_SECTIONS: { title: string; subtitle: string; college: string | null 
   { title: 'Business minors', subtitle: 'Fisher College of Business', college: 'Fisher College of Business' },
   { title: 'Engineering minors', subtitle: 'College of Engineering', college: 'College of Engineering' },
   { title: 'Arts and Sciences minors', subtitle: 'College of Arts and Sciences', college: 'College of Arts and Sciences' },
+  { title: 'Medicine minors', subtitle: 'College of Medicine (Health and Rehabilitation Sciences, Anatomy, Bioethics, Pharmacology)', college: 'College of Medicine' },
+  { title: 'Public Health minors', subtitle: 'College of Public Health', college: 'College of Public Health' },
+  { title: 'Pharmacy minors', subtitle: 'College of Pharmacy', college: 'College of Pharmacy' },
   { title: 'Other minors', subtitle: 'Other colleges', college: null },
 ];
 
-// What-if audit for every minor BuckAI tracks (Fisher, Engineering, and Arts and Sciences), checked against the classes the student entered.
+// What-if audit for every minor BuckAI tracks (Fisher, Engineering, Arts and Sciences, and the health sciences colleges), checked against the classes the student entered.
 export const MinorAuditView: React.FC<MinorAuditViewProps> = ({
   curriculum,
   specializationIds,

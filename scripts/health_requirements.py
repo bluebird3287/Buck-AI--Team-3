@@ -25,6 +25,7 @@ the group is `manual` or pattern-based and says to confirm with an advisor.
 
 Run:
   python3 scripts/health_requirements.py degree > supabase/migrations/<timestamp>_seed_health_requirements.sql
+  python3 scripts/health_requirements.py minors > supabase/migrations/<timestamp>_seed_health_minors.sql
   python3 scripts/health_requirements.py admissions > supabase/migrations/<timestamp>_seed_health_admissions.sql
 Each replaces only these colleges' rows (degree scope) or these admission programs (admissions scope). Don't hand-edit the SQL.
 """
@@ -618,6 +619,113 @@ SPECIAL = [
 ]
 
 
+# ---------- Minors ----------
+# Sources: each minor's official advising sheet, linked from https://artsandsciences.osu.edu/academics/programs/minors
+# (the minors marked (MED), (PHR), (PBHLTH), (PUB HEALTH); read November 2026). Public Health and the Arts is already in the
+# Arts and Sciences minors (minor-asc-public-health-and-arts). Every health minor: C- or better in each course, 2.00 minor GPA,
+# no Pass/Non-Pass, at most 6 transfer/exam hours, up to two GE overlaps, 12 hours distinct from the major and other minors.
+
+ASC_MINORS = "https://artsandsciences.osu.edu/academics/programs/minors/"
+MINOR_RULES = ("C- or better in each course and a 2.00 GPA across the minor; no Pass/Non-Pass; up to 6 hours of transfer or exam "
+               "credit; up to two courses may also count for the GE; at least 12 hours distinct from your major and other minors. "
+               "Declare it with your academic advisor before applying to graduate.")
+
+
+def minor(slug, name, college, credits, sheet, groups, notes, excluded=()):
+    return {"id": f"minor-health-{slug}", "kind": "minor", "name": f"{name} Minor", "college": college, "min_total_credits": credits,
+            "min_gpa": 2.0, "source_url": ASC_MINORS + sheet, "catalog": f"{name} minor advising sheet (current)",
+            "excluded_programs": list(excluded), "notes": f"{credits} credit hours. {notes} {MINOR_RULES}",
+            "groups": [dict(g, id=f"mh-{slug}-{g['id']}") for g in groups]}
+
+
+MINORS_BY_COLLEGE = {
+    MED: [
+        minor("aging", "Aging", MED, 12, "aging-med", [
+            pick("required", "Health after mid-life or critical phases (one)", 1, "HTHRHSC 4600 3500"),
+            pick("core", "Core courses (two)", 2, "HDFS 2400 5430; HTHRHSC 4700; PSYCH 3340 4552; SOCWORK 5009"),
+            hours("total", "Minor total (12 hours, incl. one more listed course)", 12,
+                  "HTHRHSC 4600 3500; HDFS 2400 5430; HTHRHSC 4700; PSYCH 3340 4552; SOCWORK 5009; ESWDE 5672; HTHRHSC 5610 5620 "
+                  "5650 5660; HUMNNTR 3506; NRSADVN 3111; PSYCH 4597.01; SOCWORK 5011; SPHHRNG 3350",
+                  notes="The courses above plus at least one additional course from the sheet. The minor coordinator approves "
+                        "the Minor Program Form."),
+        ], "School of Health and Rehabilitation Sciences (contact: Jessica Krok, 306 Atwell Hall)."),
+        minor("bioethics", "Bioethics", MED, 15, "bioethics-med", [
+            pick("bioethc", "Bioethics courses (three, min. 9 hours)", 3, "BIOETHC 2000 2010 3000 3880 4000 5030 5040 5050 5060"),
+            hours("total", "Minor total (15 hours, incl. 6 hours of electives)", 15,
+                  "BIOETHC 2000 2010 3000 3880 4000 5030 5040 5050 5060; ANTHROP 5600 5602; CLAS 2204; COMM 4736 4737 4738; "
+                  "COMPSTD 2340 4645; ENGLISH 3361 4410; HISTORY 2066 2703 3701; HTHRHSC 2530 4000 5610; PHILOS 2342 2650 3300 "
+                  "3341/3341H 5300; PHR 3430 3500 3530; PUBHLTH 2010/2010H; PUBHHBP 3510; SOCIOL 2290 3630 5450",
+                  notes="Three BIOETHC courses plus electives from the sheet's list to reach 15 hours."),
+        ], "Department of Biomedical Education and Anatomy (bioethics@osumc.edu)."),
+        minor("health-and-wellness", "Health and Wellness", MED, 13, "health-and-wellness-med", [
+            req("required", "Required courses", [course(c, alternates=[c.replace("HTHRHSC", "HW")])
+                                                  for c in ("HTHRHSC 2210", "HTHRHSC 2220", "HTHRHSC 3220", "HTHRHSC 3230")]),
+        ], "Four required courses (HTHRHSC or HW listings). Completing it qualifies you to sit for the National Board Certified "
+           "Health and Wellness Coaching exam. School of Health and Rehabilitation Sciences advising, 206 Atwell Hall."),
+        minor("human-anatomy", "Human Anatomy", MED, 14, "human-anatomy-med", [
+            pick("intro", "Human anatomy (one)", 1, "ANATOMY 2300 3300"),
+            hours("dissection", "Dissection: ANATOMY 4300, or ANATOMY 4350 + 5300", 4, "ANATOMY 4300 4350 5300",
+                  notes="ANATOMY 4300 (4), or ANATOMY 4350 (2) + 5300 (2). 5300 needs a reviewed application."),
+            hours("total", "Minor total (14 hours, incl. 5-6 hours of electives)", 14,
+                  "ANATOMY 2300 3300 4300 4350 5300 3050 4200 4400 4600 4700 4900 5440 5999; NEUROSC 3050",
+                  notes="At most 2 hours of ANATOMY 5440 and 2 of ANATOMY 5999 count."),
+        ], "Department of Biomedical Education and Anatomy (anatomy@osumc.edu)."),
+        minor("integrative-health", "Integrative Approaches to Health and Wellness", MED, 12,
+              "integrative-approaches-health-and-wellness-med", [
+            req("core", "Required core", "HTHRHSC 2530 4570"),
+            pick("electives", "Two electives from two different NIH domains (one at 3000+)", 2,
+                 "ANTHROP 3302 5602; COMPSTD 3645; DANCE 5175 2178 5191; ENGLISH 3361; PHILOS 2120 3650; SOCIOL 2290 5450; "
+                 "ESPHE 2241 3200H 4245; NURSING 2460 2367; PSYCH 2301 3310 3313 4531 2303 2462; EEOB 4240; PHR 3400; "
+                 "ANATOMY 3300; COMM 3620",
+                 notes="Domains: alternative health systems, mind-body interventions, biologically based therapies, movement and "
+                       "body-based methods, energy therapies (see the sheet). SHRS majors should plan it 4 semesters ahead."),
+        ], "School of Health and Rehabilitation Sciences advising, 206 Atwell Hall. The sheet lists the core as HRS 2530/4570 "
+           "(now HTHRHSC)."),
+        minor("medical-laboratory-science", "Medical Laboratory Science", MED, 12, "medical-laboratory-science-med", [
+            req("prereq", "Prerequisites (don't count in the minor)", [
+                course("BIOLOGY 1113", alternates=["BIOLOGY 1113.01", "BIOLOGY 1113.02", "BIOLOGY 1113H"], grade=None),
+                chem_1210(grade=None), course("CHEM 1220", grade=None)]),
+            hours("courses", "MEDLBS courses (3-5, min. 12 hours)", 12, [
+                course(a, alternates=[b]) for a, b in (("MEDLBS 5000", "MEDLBS 4000"), ("MEDLBS 5050", "MEDLBS 4050"),
+                                                       ("MEDLBS 5100", "MEDLBS 4100"), ("MEDLBS 5150", "MEDLBS 4150"),
+                                                       ("MEDLBS 5200", "MEDLBS 4200"), ("MEDLBS 5250", "MEDLBS 4250"),
+                                                       ("MEDLBS 5300", "MEDLBS 4300"))] + [course("MEDLBS 4500")],
+                  notes="4000-level versions are online, 5000-level in person; take one version of each."),
+        ], "Medical Laboratory Science Division (Dr. Tammy Bannerman, 535 Atwell Hall). Popular with pre-med, pre-dental, "
+           "pre-pharmacy and pre-PA students.", excluded=["med-bs-mls"]),
+        minor("medical-pharmacology", "Medical Pharmacology", MED, 15, "medical-pharmacology-med", [
+            req("courses", "Required courses (online; start with BIOPHRM 5600)", "BIOPHRM 5600 5050 5300 5400 5500 5824"),
+        ], "Online minor from the Department of Biological Chemistry and Pharmacology; good preparation for medical, dental, "
+           "veterinary, optometry and nursing school."),
+    ],
+    CPH: [
+        minor("epidemiology", "Epidemiology", CPH, 15, "epidemiology-pbhlth", [
+            req("core", "Required core", [course("PUBHBIO 2210", alternates=["PUBHBIO 2210H"]), course("PUBHEPI 2410", alternates=["PUBHEPI 2410H"])]),
+            pick("infectious", "Infectious disease epidemiology (one)", 1, "PUBHEPI 3411 5412"),
+            pick("chronic", "Chronic disease epidemiology (one)", 1, "PUBHEPI 5438 4410"),
+            pick("elective", "Three epidemiology courses in all (infectious + chronic + one more)", 3, "PUBHEPI 3411 5412 5438 4410 4432",
+                 notes="Any unused infectious or chronic disease course above, or PUBHEPI 4432 Injury: A Public Health Problem "
+                       "(this group counts all three of your PUBHEPI choices together)."),
+        ], "College of Public Health (cph@cph.osu.edu, 100 Cunz Hall).", excluded=["cph-bsph"]),
+        minor("global-public-health", "Global Public Health", CPH, 15, "global-public-health-pub-health", [
+            req("courses", "Required courses", [course("PUBHLTH 2010", alternates=["PUBHLTH 2010H"]),
+                                                course("PUBHEPI 2410", alternates=["PUBHEPI 2410H"]), course("PUBHEHS 3310"),
+                                                course("PUBHHBP 3510"), course("PUBHHMP 3610", alternates=["PUBHHMP 3610H"])]),
+        ], "College of Public Health (cph@cph.osu.edu, 100 Cunz Hall).", excluded=["cph-bsph"]),
+    ],
+    PHR: [
+        minor("pharmaceutical-sciences", "Pharmaceutical Sciences", PHR, 12, "pharmaceutical-sciences-phr", [
+            req("required", "Required course", "PHR 2500"),
+            hours("electives", "Electives (9 hours; one contemporary-issues course; 6 hours at 3000+)", 9,
+                  "PHR 2010 2100 2101 2367.01 2400.01 2410 2420 2510/2511H 2520 2530 3400 3420 3430 3440 3500 3520 3530 3540 3550 "
+                  "3708 3710 4000 4010 4193 4210H 4330 4390 4402 4420 4430 4440 4600 4610 4998 5010 5410 5540 5550 5560 5590",
+                  notes="Contemporary-issues courses are starred on the sheet (e.g. PHR 2010, 2400.01, 2410, 3420, 3440, 3500). "
+                        "HISTORY 3708 is cross-listed with PHR 3708."),
+        ], "College of Pharmacy undergraduate advising, 150 Parks Hall (COP-BSPSInfo@osu.edu).", excluded=["phr-bsps"]),
+    ],
+}
+
+
 # ---------- Build: degrees and tracks by college ----------
 
 BY_COLLEGE = {
@@ -1026,7 +1134,7 @@ def admissions_sql():
 
 def check():
     """Sanity checks: unique ids, program_ids that exist, every course code well-formed."""
-    progs = [p for ps in BY_COLLEGE.values() for p in ps]
+    progs = [p for ps in BY_COLLEGE.values() for p in ps] + [m for ms in MINORS_BY_COLLEGE.values() for m in ms]
     ids = [p["id"] for p in progs]
     assert len(ids) == len(set(ids)), "duplicate program id"
     gids = [g["id"] for p in progs for g in p["groups"]]
@@ -1051,10 +1159,14 @@ def main():
         parts = [build(ps, "degree", 600 + 50 * i, college=col, script="health_requirements.py", catalog=f"{col} (current)",
                        offerings={}) for i, (col, ps) in enumerate(BY_COLLEGE.items())]
         print("\n\n".join(parts))
+    elif scope == "minors":
+        parts = [build(ms, "minors", 900 + 20 * i, college=col, script="health_requirements.py", catalog=f"{col} minors (current)",
+                       offerings={}) for i, (col, ms) in enumerate(MINORS_BY_COLLEGE.items())]
+        print("\n\n".join(parts))
     elif scope == "admissions":
         print(admissions_sql())
     else:
-        sys.exit("usage: health_requirements.py degree|admissions")
+        sys.exit("usage: health_requirements.py degree|minors|admissions")
 
 
 if __name__ == "__main__":

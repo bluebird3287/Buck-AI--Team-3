@@ -48,7 +48,7 @@ interface ReviewSummary {
 }
 
 // One tab per college; each has its own instructors and courses (scripts/build-fisher-data.mjs)
-type CollegeId = 'fisher' | 'engineering' | 'asc';
+type CollegeId = 'fisher' | 'engineering' | 'asc' | 'health';
 type CollegeData = typeof fisherData;
 
 function indexCollege(label: string, short: string, example: string, data: CollegeData) {
@@ -68,7 +68,8 @@ function indexCollege(label: string, short: string, example: string, data: Colle
 }
 type CollegeIndex = ReturnType<typeof indexCollege>;
 
-// Arts and Sciences (2,000+ instructors, about 2.6 MB) is loaded only when its tab is opened.
+// Arts and Sciences (2,000+ instructors, about 2.6 MB) and the health sciences colleges (about 0.8 MB) are loaded
+// only when their tab is opened.
 const COLLEGES: Partial<Record<CollegeId, CollegeIndex>> = {
   fisher: indexCollege('Fisher College of Business', 'Fisher', 'BUSFIN 3220', fisherData),
   engineering: indexCollege('College of Engineering', 'Engineering', 'CSE 2221', engineeringData as unknown as CollegeData),
@@ -77,12 +78,26 @@ const COLLEGE_TABS: { id: CollegeId; label: string }[] = [
   { id: 'fisher', label: 'Fisher College of Business' },
   { id: 'engineering', label: 'College of Engineering' },
   { id: 'asc', label: 'College of Arts and Sciences' },
+  { id: 'health', label: 'Health Sciences (Medicine, Nursing, Public Health, Pharmacy, Dentistry)' },
 ];
-let ascLoad: Promise<CollegeIndex> | null = null;
-const loadAsc = () =>
-  (ascLoad ??= import('../data/ascFaculty.json').then(
-    (m) => (COLLEGES.asc = indexCollege('College of Arts and Sciences', 'Arts and Sciences', 'PSYCH 1100', m.default as unknown as CollegeData)),
-  ));
+const LAZY: Partial<Record<CollegeId, () => Promise<CollegeIndex>>> = {
+  asc: () =>
+    import('../data/ascFaculty.json').then(
+      (m) => (COLLEGES.asc = indexCollege('College of Arts and Sciences', 'Arts and Sciences', 'PSYCH 1100', m.default as unknown as CollegeData)),
+    ),
+  health: () =>
+    import('../data/healthFaculty.json').then(
+      (m) =>
+        (COLLEGES.health = indexCollege(
+          'health sciences (Medicine, Nursing, Public Health, Pharmacy, Dentistry)',
+          'Health Sciences',
+          'NURSING 2271',
+          m.default as unknown as CollegeData,
+        )),
+    ),
+};
+const lazyLoads: Partial<Record<CollegeId, Promise<CollegeIndex>>> = {};
+const loadCollege = (id: CollegeId) => (lazyLoads[id] ??= LAZY[id]!());
 // Instructor names across colleges, for tips and confirmations
 const instructorName = (id: string) =>
   COLLEGE_TABS.map((c) => COLLEGES[c.id]?.facultyById.get(id)?.name).find(Boolean) ?? '';
@@ -446,12 +461,13 @@ export const FacultyEvaluationsView: React.FC = () => {
   const [query, setQuery] = useState('');
   const [department, setDepartment] = useState('All');
   const [collegeId, setCollegeId] = useState<CollegeId>('fisher');
-  const [, setAscLoaded] = useState(!!COLLEGES.asc);
+  const [, setLazyLoaded] = useState(0);
   const [ascError, setAscError] = useState(false);
   useEffect(() => {
-    if (collegeId !== 'asc' || COLLEGES.asc) return;
-    loadAsc()
-      .then(() => setAscLoaded(true))
+    if (!LAZY[collegeId] || COLLEGES[collegeId]) return;
+    setAscError(false);
+    loadCollege(collegeId)
+      .then(() => setLazyLoaded((n) => n + 1))
       .catch(() => setAscError(true));
   }, [collegeId]);
   const loadingCollege = !COLLEGES[collegeId];
@@ -546,7 +562,9 @@ export const FacultyEvaluationsView: React.FC = () => {
         </div>
         {loadingCollege && (
           <p className="text-xs text-neutral-600">
-            {ascError ? "Couldn't load Arts and Sciences instructors. Refresh to try again." : 'Loading Arts and Sciences instructors and courses…'}
+            {ascError
+              ? `Couldn't load ${collegeId === 'health' ? 'health sciences' : 'Arts and Sciences'} instructors. Refresh to try again.`
+              : `Loading ${collegeId === 'health' ? 'health sciences' : 'Arts and Sciences'} instructors and courses…`}
           </p>
         )}
         <h3 className="text-base font-bold text-neutral-900">{college.short} Faculty &amp; Course Evaluations</h3>

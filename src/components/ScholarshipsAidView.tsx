@@ -32,6 +32,11 @@ const COLLEGE_SCHOLARSHIPS: { match: RegExp; name: string; url: string }[] = [
     name: 'Arts and Sciences scholarships',
     url: 'https://artsandsciences.osu.edu/current-students/undergraduate-students/scholarships-and-grants/merit-and-need-based-scholarships',
   },
+  { match: /college of nursing|^nursing/i, name: 'Nursing scholarships', url: 'https://nursing.osu.edu/scholarships' },
+  { match: /public health/i, name: 'Public Health scholarships', url: 'https://cph.osu.edu/students/scholarships' },
+  { match: /pharmacy/i, name: 'Pharmacy scholarships', url: 'https://pharmacy.osu.edu/education/undergraduate-programs/bachelor-science-pharmaceutical-sciences-bsps/bsps-financial-aid' },
+  { match: /dentistry/i, name: 'Dentistry scholarships', url: 'https://dentistry.osu.edu/academics/programs/financial-aid' },
+  { match: /college of medicine|health and rehabilitation/i, name: 'Health and Rehabilitation Sciences scholarships', url: 'https://u.osu.edu/hrssso/frequently-asked-questions/financial-aid-scholarships/' },
 ];
 
 const FAFSA_STEPS: { id: string; title: string; detail: string }[] = [
