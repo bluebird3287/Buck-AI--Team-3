@@ -16,7 +16,8 @@
     "build:online-courses": "node scripts/build-online-courses.mjs",
     "build:asc-data": "node scripts/build-fisher-data.mjs asc",
     "build:health-data": "node scripts/build-fisher-data.mjs health",
-    "build:student-orgs": "node scripts/build-student-orgs.mjs"
+    "build:student-orgs": "node scripts/build-student-orgs.mjs",
+    "build:faculty-photos": "tsx scripts/build-faculty-photos.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.137.0",

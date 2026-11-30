@@ -345,6 +345,11 @@ session (Simple Syllabus blocks scripted downloads). OSU's syllabus template has
 section, so almost every row has `hours_text` null and the tab says to check Carmen; never invent
 hours. Students mark their instructor (`student_profiles.office_hours_picks`).
 
+- Each person's card shows their headshot from their public Fisher profile page (fisher.osu.edu/people/name.#), matched
+  by the OSU username in their (directory) email. Links live in `src/data/facultyPhotos.json` (`npm run build:faculty-photos`,
+  after `build:fisher-data`; only links, never images). No headshot = initials. ~60% of Autumn 2026 instructors have one;
+  adjuncts and lecturers often don't.
+
 ## After-hours building access
 
 The BuckID office issues cards but doesn't grant door access; the department or college that runs

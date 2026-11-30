@@ -1,15 +1,16 @@
-// An advisor's headshot from their public college staff page — server-side only.
+// An advisor's or professor's headshot from their public college staff page — server-side only.
 // Ohio State's Find People directory has no photos, so we use the college's own profile page.
 // Only Fisher (the pilot) is covered: https://fisher.osu.edu/people/<name.#> shows an
 // <img alt="Headshot of ..."> served from Fisher's file bucket. No page or no headshot = null (initials).
-// Only the image URL is stored (in public.advisors.photo_url), never the image, and never in this repo.
+// Only image URLs are stored, never images: advisors' in public.advisors.photo_url, faculty's in
+// src/data/facultyPhotos.json (public Fisher profile photos, like the public directory in fisherFaculty.json).
 
 const FISHER_PEOPLE = 'https://fisher.osu.edu/people/';
 const FISHER_FILES = /^https:\/\/(s3\.us-east-2\.amazonaws\.com\/files\.fisher\.osu\.edu|fisher\.osu\.edu)\//;
 
 const decode = (s: string) => s.replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#039;/g, "'");
 
-export async function lookupAdvisorPhoto(username: string): Promise<string | null> {
+export async function lookupFisherHeadshot(username: string): Promise<string | null> {
   const u = username.trim().toLowerCase();
   if (!/^[a-z-]+\.[0-9]+$/.test(u)) return null;
   try {
@@ -31,3 +32,6 @@ export async function lookupAdvisorPhoto(username: string): Promise<string | nul
     return null;
   }
 }
+
+// Advisors and faculty use the same Fisher profile pages.
+export const lookupAdvisorPhoto = lookupFisherHeadshot;
