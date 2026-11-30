@@ -345,10 +345,17 @@ session (Simple Syllabus blocks scripted downloads). OSU's syllabus template has
 section, so almost every row has `hours_text` null and the tab says to check Carmen; never invent
 hours. Students mark their instructor (`student_profiles.office_hours_picks`).
 
-- Each person's card shows their headshot from their public Fisher profile page (fisher.osu.edu/people/name.#), matched
-  by the OSU username in their (directory) email. Links live in `src/data/facultyPhotos.json` (`npm run build:faculty-photos`,
-  after `build:fisher-data`; only links, never images). No headshot = initials. ~60% of Autumn 2026 instructors have one;
-  adjuncts and lecturers often don't.
+- Each person's card shows their photo (see "Faculty photos" below).
+
+## Faculty photos
+
+Office Hours and Faculty Evaluations (every college) show each professor's photo next to their name (`PersonPhoto`,
+`facultyPhotoUrl()` in `src/lib/facultyPhoto.ts`), matched by the OSU username in their email. Source order: their public
+Fisher profile headshot (fisher.osu.edu/people/name.#), else their OPIC photo (opic.osu.edu/name.#: Ohio State's self-service
+avatar service, uploaded by the person; opted out = buckeye leaf), else initials. OSU's Find People directory has no photos.
+`src/data/facultyPhotos.json` holds only links and usernames, never images; refresh it with `npm run build:faculty-photos`
+after refreshing any `*Faculty.json` (it checks ~4,400 people; ~10 minutes). Nov 30, 2026: 1,843 of 4,355 have a photo.
+Engineering's site blocks scripts and the health colleges have no per-person pages, so they rely on OPIC.
 
 ## After-hours building access
 

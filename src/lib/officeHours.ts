@@ -1,7 +1,7 @@
 import { supabase } from './supabase';
 import type { Semester } from '../data/sampleData';
 import { directoryEmail } from './featureContext';
-import facultyPhotos from '../data/facultyPhotos.json';
+import { facultyPhotoUrl } from './facultyPhoto';
 
 // Instructor and TA office hours from Fisher syllabi in Ohio State's Simple Syllabus library
 // (public.office_hours; readable only by signed-in OSU accounts).
@@ -29,15 +29,8 @@ export interface OfficeHoursEntry {
   sessions: OfficeHourSession[];
   by_appointment: boolean;
   source_code: string;
-  photo_url?: string | null; // headshot from their public Fisher profile (src/data/facultyPhotos.json); null = initials
+  photo_url?: string | null; // Fisher profile headshot or OPIC photo (src/lib/facultyPhoto.ts); null = initials
 }
-
-const PHOTOS = facultyPhotos as Record<string, string>;
-// The professor's Fisher headshot, by the OSU username in their email.
-export const photoFor = (email: string | null): string | null => {
-  const username = email?.toLowerCase().match(/^([a-z-]+\.[0-9]+)@(buckeyemail\.)?osu\.edu$/)?.[1];
-  return username ? PHOTOS[username] ?? null : null;
-};
 
 export const syllabusUrl = (code: string) => `https://osu.simplesyllabus.com/en-US/doc/${code}?mode=view`;
 
@@ -61,7 +54,7 @@ export async function loadOfficeHours(): Promise<OfficeHoursLoad> {
   // Most syllabi list no email; the public Fisher / Engineering directories do.
   for (const e of all) {
     if (!e.email) e.email = directoryEmail(e.person_name);
-    e.photo_url = photoFor(e.email);
+    e.photo_url = facultyPhotoUrl(e.email);
   }
   return { status: 'ok', entries: all };
 }

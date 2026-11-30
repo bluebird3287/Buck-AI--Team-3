@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo } from 'react';
 import { Clock, MapPin, Mail, ExternalLink, UserCheck, CalendarDays, Info, Loader2 } from 'lucide-react';
 import type { Semester } from '../data/sampleData';
 import {
@@ -11,6 +11,7 @@ import {
   people,
   syllabusUrl,
 } from '../lib/officeHours';
+import { PersonPhoto } from './PersonPhoto';
 
 interface OfficeHoursViewProps {
   roadmap: Semester[];
@@ -21,36 +22,6 @@ interface OfficeHoursViewProps {
 
 const norm = (code: string) => code.trim().toUpperCase().replace(/\s+/g, ' ');
 
-const initialsOf = (name: string) =>
-  name
-    .split(/\s+/)
-    .filter(Boolean)
-    .map((w) => w[0])
-    .filter((c) => /[a-z]/i.test(c))
-    .slice(0, 2)
-    .join('')
-    .toUpperCase();
-
-// The professor's headshot from their Fisher profile; initials when there isn't one or it fails to load.
-const PersonPhoto: React.FC<{ name: string; url: string | null }> = ({ name, url }) => {
-  const [failed, setFailed] = useState(false);
-  if (url && !failed)
-    return (
-      <img
-        src={url}
-        alt={`Photo of ${name}`}
-        loading="lazy"
-        referrerPolicy="no-referrer"
-        onError={() => setFailed(true)}
-        className="w-11 h-11 rounded-full object-cover border border-gray-200 shrink-0"
-      />
-    );
-  return (
-    <div className="w-11 h-11 rounded-full bg-gray-100 border border-gray-200 text-gray-600 text-xs font-bold flex items-center justify-center shrink-0" aria-hidden>
-      {initialsOf(name)}
-    </div>
-  );
-};
 
 // Office hours for the professors and TAs of the classes a student is taking this term, from Fisher
 // syllabi in Simple Syllabus. The student marks their own instructor so their section comes first.

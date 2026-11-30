@@ -16,6 +16,8 @@ import {
 import fisherData from '../data/fisherFaculty.json';
 import engineeringData from '../data/engineeringFaculty.json';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
+import { facultyPhotoUrl } from '../lib/facultyPhoto';
+import { PersonPhoto } from './PersonPhoto';
 
 // Rate My Professors search for an instructor at Ohio State (school 724). RMP doesn't publish
 // professor IDs we could match, so this opens the search, which lists the professor's page.
@@ -511,8 +513,9 @@ export const FacultyEvaluationsView: React.FC = () => {
         if (department !== 'All' && !f.courseIds.some((id) => courseById.get(id)?.department === department)) return false;
         if (!needle) return true;
         return (
-          f.name.toLowerCase().includes(needle) ||
-          f.courseIds.some((id) => id.toLowerCase().includes(needle) || courseById.get(id)?.title.toLowerCase().includes(needle))
+          // Some courses (Arts and Sciences) have no title in the data; don't let one crash the search
+          (f.name ?? '').toLowerCase().includes(needle) ||
+          f.courseIds.some((id) => id.toLowerCase().includes(needle) || (courseById.get(id)?.title ?? '').toLowerCase().includes(needle))
         );
       }),
     [needle, department, college]
@@ -524,8 +527,8 @@ export const FacultyEvaluationsView: React.FC = () => {
         if (!needle) return true;
         return (
           c.id.toLowerCase().includes(needle) ||
-          c.title.toLowerCase().includes(needle) ||
-          c.instructorIds.some((id) => facultyById.get(id)?.name.toLowerCase().includes(needle))
+          (c.title ?? '').toLowerCase().includes(needle) ||
+          c.instructorIds.some((id) => (facultyById.get(id)?.name ?? '').toLowerCase().includes(needle))
         );
       }),
     [needle, department, college]
@@ -648,12 +651,15 @@ export const FacultyEvaluationsView: React.FC = () => {
               return (
                 <div key={f.id} className="bg-white rounded-2xl border border-neutral-200/90 p-4 space-y-3 shadow-2xs">
                   <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <h4 className="font-bold text-sm text-neutral-900">{f.name}</h4>
-                      <div className="text-xs text-neutral-600">
-                        {[f.title, f.department].filter(Boolean).join(' · ')}
+                    <div className="min-w-0 flex items-start gap-3">
+                      <PersonPhoto name={f.name} url={facultyPhotoUrl(f.email)} />
+                      <div className="min-w-0">
+                        <h4 className="font-bold text-sm text-neutral-900">{f.name}</h4>
+                        <div className="text-xs text-neutral-600">
+                          {[f.title, f.department].filter(Boolean).join(' · ')}
+                        </div>
+                        <div className="text-[11px] text-neutral-500 mt-0.5">Teaching {f.terms.join(', ')}</div>
                       </div>
-                      <div className="text-[11px] text-neutral-500 mt-0.5">Teaching {f.terms.join(', ')}</div>
                     </div>
                     <div className="flex flex-wrap gap-2 shrink-0">
                       {f.profileUrl && (
@@ -771,7 +777,10 @@ export const FacultyEvaluationsView: React.FC = () => {
                         .filter((f) => courseReviews.some((r) => r.facultyId === f.id))
                         .map((f) => (
                           <div key={f.id} className="space-y-1.5">
-                            <div className="text-xs font-bold text-neutral-800">{f.name}</div>
+                            <div className="flex items-center gap-2">
+                              <PersonPhoto name={f.name} url={facultyPhotoUrl(f.email)} size="sm" />
+                              <div className="text-xs font-bold text-neutral-800">{f.name}</div>
+                            </div>
                             <SummaryBadges summary={summarize(courseReviews.filter((r) => r.facultyId === f.id))} />
                           </div>
                         ))}
