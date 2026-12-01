@@ -30,6 +30,7 @@ import {
   Users,
   Award,
   Newspaper,
+  LayoutGrid,
 } from 'lucide-react';
 import { StudentProfile, Semester, AdvisorSlot } from '../data/sampleData';
 import { advisorById, describeSlot, MatchSlot, studentFromProfile, submitRequest, toAdvisorSlot, useAdvisingState } from '../lib/advising';
@@ -80,6 +81,30 @@ export interface ChatMessage {
   sentAt?: string; // when a saved message was sent (chat history)
 }
 
+type PanelTab = 'chat' | 'roadmap' | 'requirements' | 'whatif' | 'rmp' | 'officeHours' | 'advisor' | 'seatAlerts' | 'studyAccess' | 'orgs' | 'aid' | 'news';
+type WidgetTab = PanelTab | 'toolkit';
+type TabDef = { id: PanelTab; label: string; short?: string; icon: React.ComponentType<{ className?: string }>; blurb?: string; badge?: string };
+
+// Advising is the product: these stay in the main tab row.
+const ADVISING_TABS: TabDef[] = [
+  { id: 'chat', label: 'Advising Assistant', short: 'Assistant', icon: MessageSquare },
+  { id: 'roadmap', label: '4-Year Degree Plan', short: '4-Year Plan', icon: BookOpen },
+  { id: 'requirements', label: 'Degree Requirements', short: 'Requirements', icon: CheckCircle2 },
+  { id: 'whatif', label: 'What-If Minor Audit', short: 'What-If Minor', icon: Sparkles },
+  { id: 'advisor', label: 'Advisor Scheduling', short: 'My Advisor', icon: Calendar },
+];
+
+// Everything else lives in the Student Toolkit (a hub page plus a second row of tools while one is open).
+const TOOLKIT_TABS: TabDef[] = [
+  { id: 'officeHours', label: 'Office Hours', icon: Clock, blurb: 'When and where your professors and TAs hold office hours.' },
+  { id: 'rmp', label: 'Faculty Evaluations', icon: Star, blurb: 'Student ratings, workload and tips for every instructor and course.' },
+  { id: 'seatAlerts', label: 'Waitlist & Seat Alerts', icon: BellRing, blurb: 'Watch full classes and get told when a seat opens.' },
+  { id: 'aid', label: 'Scholarships & FAFSA', icon: Award, blurb: 'Aid deadlines, your FAFSA checklist and satisfactory progress.' },
+  { id: 'studyAccess', label: 'After-Hours Study Access', icon: Building2, blurb: "Request BuckID access to your college's buildings after hours.", badge: 'BUCKID' },
+  { id: 'orgs', label: 'Student Organizations', icon: Users, blurb: 'Search 1,500+ registered student organizations.' },
+  { id: 'news', label: 'This Week at Ohio State', icon: Newspaper, blurb: 'Top campus events and home games this week.' },
+];
+
 interface AiChatWidgetProps {
   isOpen: boolean;
   onClose: () => void;
@@ -106,7 +131,7 @@ interface AiChatWidgetProps {
   onUpdateDecision?: (messageId: string, updatedDecision: HighStakesDecisionData) => void;
   onBackToDashboard?: () => void;
   onNextStep?: () => void;
-  initialTab?: 'chat' | 'roadmap' | 'requirements' | 'whatif' | 'rmp' | 'officeHours' | 'advisor' | 'seatAlerts' | 'studyAccess' | 'orgs' | 'aid' | 'news';
+  initialTab?: PanelTab;
   onSimulateSeatDrop?: (course: WatchedCourse) => void;
   audit: DegreeAudit | null;
   curriculum: Curriculum | null;
@@ -155,7 +180,8 @@ export const AiChatWidget: React.FC<AiChatWidgetProps> = ({
 }) => {
   // The planned GE course whose alternatives menu is open ("<semester id>:<index>")
   const [openGe, setOpenGe] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<'chat' | 'roadmap' | 'requirements' | 'whatif' | 'rmp' | 'officeHours' | 'advisor' | 'seatAlerts' | 'studyAccess' | 'orgs' | 'aid' | 'news'>(initialTab || 'chat');
+  const [activeTab, setActiveTab] = useState<WidgetTab>(initialTab || 'chat');
+  const inToolkit = activeTab === 'toolkit' || TOOLKIT_TABS.some((t) => t.id === activeTab);
 
   useEffect(() => {
     if (initialTab) {
@@ -370,161 +396,95 @@ export const AiChatWidget: React.FC<AiChatWidgetProps> = ({
           </button>
         </div>
 
-        {/* Cohesive Navigation Tabs */}
+        {/* Navigation: the advising tabs, then the Student Toolkit (everything that isn't advising) */}
         <div className="bl-tabbar bg-[#2b2f36] border-b border-[#1c1f24] px-6 flex space-x-1 shrink-0 overflow-x-auto">
+          {ADVISING_TABS.map((t) => {
+            const Icon = t.icon;
+            return (
+              <button
+                key={t.id}
+                onClick={() => setActiveTab(t.id)}
+                className={`py-3 px-3.5 font-medium text-xs sm:text-sm border-b-2 flex items-center space-x-2 transition-colors relative whitespace-nowrap ${
+                  activeTab === t.id
+                    ? 'border-[#e8213f] text-white font-semibold bg-white/10'
+                    : 'border-transparent text-gray-300 hover:text-white hover:bg-white/5 hover:border-gray-500'
+                }`}
+              >
+                <Icon className="w-4 h-4" />
+                <span className="hidden xl:inline">{t.label}</span>
+                <span className="xl:hidden">{t.short ?? t.label}</span>
+                {t.id === 'advisor' && !bookedSlot && <span className="w-2 h-2 rounded-full bg-[#ba0c2f] absolute top-3 right-1" />}
+              </button>
+            );
+          })}
+          {/* Pinned to the right so it's visible without scrolling the tab row */}
           <button
-            onClick={() => setActiveTab('chat')}
-            className={`py-3 px-3.5 font-medium text-xs sm:text-sm border-b-2 flex items-center space-x-2 transition-colors whitespace-nowrap ${
-              activeTab === 'chat'
-                ? 'border-[#e8213f] text-white font-semibold bg-white/10'
-                : 'border-transparent text-gray-300 hover:text-white hover:bg-white/5 hover:border-gray-500'
+            onClick={() => setActiveTab('toolkit')}
+            aria-expanded={inToolkit}
+            className={`sticky right-0 ml-auto bg-[#2b2f36] shadow-[-12px_0_12px_-6px_rgba(0,0,0,0.5)] border-l border-white/15 py-3 px-3.5 font-medium text-xs sm:text-sm border-b-2 flex items-center space-x-2 transition-colors whitespace-nowrap ${
+              inToolkit
+                ? 'border-b-[#e8213f] text-white font-semibold'
+                : 'border-b-transparent text-gray-300 hover:text-white hover:border-b-gray-500'
             }`}
           >
-            <MessageSquare className="w-4 h-4" />
-            <span>Advising Assistant</span>
-          </button>
-
-          <button
-            onClick={() => setActiveTab('roadmap')}
-            className={`py-3 px-3.5 font-medium text-xs sm:text-sm border-b-2 flex items-center space-x-2 transition-colors whitespace-nowrap ${
-              activeTab === 'roadmap'
-                ? 'border-[#e8213f] text-white font-semibold bg-white/10'
-                : 'border-transparent text-gray-300 hover:text-white hover:bg-white/5 hover:border-gray-500'
-            }`}
-          >
-            <BookOpen className="w-4 h-4" />
-            <span>4-Year Degree Plan</span>
-          </button>
-
-          <button
-            onClick={() => setActiveTab('whatif')}
-            className={`py-3 px-3.5 font-medium text-xs sm:text-sm border-b-2 flex items-center space-x-2 transition-colors whitespace-nowrap ${
-              activeTab === 'whatif'
-                ? 'border-[#e8213f] text-white font-semibold bg-white/10'
-                : 'border-transparent text-gray-300 hover:text-white hover:bg-white/5 hover:border-gray-500'
-            }`}
-          >
-            <Sparkles className="w-4 h-4" />
-            <span>What-If Minor Audit</span>
-          </button>
-
-          <button
-            onClick={() => setActiveTab('requirements')}
-            className={`py-3 px-3.5 font-medium text-xs sm:text-sm border-b-2 flex items-center space-x-2 transition-colors whitespace-nowrap ${
-              activeTab === 'requirements'
-                ? 'border-[#e8213f] text-white font-semibold bg-white/10'
-                : 'border-transparent text-gray-300 hover:text-white hover:bg-white/5 hover:border-gray-500'
-            }`}
-          >
-            <CheckCircle2 className="w-4 h-4" />
-            <span>Degree Requirements</span>
-          </button>
-
-          <button
-            onClick={() => setActiveTab('rmp')}
-            className={`py-3 px-3.5 font-medium text-xs sm:text-sm border-b-2 flex items-center space-x-2 transition-colors whitespace-nowrap ${
-              activeTab === 'rmp'
-                ? 'border-[#e8213f] text-white font-semibold bg-white/10'
-                : 'border-transparent text-gray-300 hover:text-white hover:bg-white/5 hover:border-gray-500'
-            }`}
-          >
-            <Star className="w-4 h-4" />
-            <span>Faculty Evaluations &amp; Feedback</span>
-          </button>
-
-          <button
-            onClick={() => setActiveTab('orgs')}
-            className={`py-3 px-3.5 font-medium text-xs sm:text-sm border-b-2 flex items-center space-x-2 transition-colors whitespace-nowrap ${
-              activeTab === 'orgs'
-                ? 'border-[#e8213f] text-white font-semibold bg-white/10'
-                : 'border-transparent text-gray-300 hover:text-white hover:bg-white/5 hover:border-gray-500'
-            }`}
-          >
-            <Users className="w-4 h-4" />
-            <span>Student Organizations</span>
-          </button>
-
-          <button
-            onClick={() => setActiveTab('news')}
-            className={`py-3 px-3.5 font-medium text-xs sm:text-sm border-b-2 flex items-center space-x-2 transition-colors whitespace-nowrap ${
-              activeTab === 'news'
-                ? 'border-[#e8213f] text-white font-semibold bg-white/10'
-                : 'border-transparent text-gray-300 hover:text-white hover:bg-white/5 hover:border-gray-500'
-            }`}
-          >
-            <Newspaper className="w-4 h-4" />
-            <span>This Week at Ohio State</span>
-          </button>
-
-          <button
-            onClick={() => setActiveTab('advisor')}
-            className={`py-3 px-3.5 font-medium text-xs sm:text-sm border-b-2 flex items-center space-x-2 transition-colors relative whitespace-nowrap ${
-              activeTab === 'advisor'
-                ? 'border-[#e8213f] text-white font-semibold bg-white/10'
-                : 'border-transparent text-gray-300 hover:text-white hover:bg-white/5 hover:border-gray-500'
-            }`}
-          >
-            <Calendar className="w-4 h-4" />
-            <span>Advisor Scheduling</span>
-            {!bookedSlot && (
-              <span className="w-2 h-2 rounded-full bg-[#ba0c2f] absolute top-3 right-1" />
-            )}
-          </button>
-
-          <button
-            onClick={() => setActiveTab('seatAlerts')}
-            className={`py-3 px-3.5 font-medium text-xs sm:text-sm border-b-2 flex items-center space-x-2 transition-colors relative whitespace-nowrap ${
-              activeTab === 'seatAlerts'
-                ? 'border-[#e8213f] text-white font-semibold bg-white/10'
-                : 'border-transparent text-gray-300 hover:text-white hover:bg-white/5 hover:border-gray-500'
-            }`}
-          >
-            <BellRing className="w-4 h-4 text-[#ff6b81]" />
-            <span>Waitlist &amp; Seat Alerts</span>
-            <span className="bg-emerald-600 text-white text-[9px] font-bold px-1.5 py-0.5 rounded-full animate-pulse">
-              1 OPEN
-            </span>
-          </button>
-
-          <button
-            onClick={() => setActiveTab('officeHours')}
-            className={`py-3 px-3.5 font-medium text-xs sm:text-sm border-b-2 flex items-center space-x-2 transition-colors whitespace-nowrap ${
-              activeTab === 'officeHours'
-                ? 'border-[#e8213f] text-white font-semibold bg-white/10'
-                : 'border-transparent text-gray-300 hover:text-white hover:bg-white/5 hover:border-gray-500'
-            }`}
-          >
-            <Clock className="w-4 h-4" />
-            <span>Office Hours</span>
-          </button>
-
-          <button
-            onClick={() => setActiveTab('studyAccess')}
-            className={`py-3 px-3.5 font-medium text-xs sm:text-sm border-b-2 flex items-center space-x-2 transition-colors relative whitespace-nowrap ${
-              activeTab === 'studyAccess'
-                ? 'border-[#e8213f] text-white font-semibold bg-white/10'
-                : 'border-transparent text-gray-300 hover:text-white hover:bg-white/5 hover:border-gray-500'
-            }`}
-          >
-            <Building2 className="w-4 h-4 text-[#ff6b81]" />
-            <span>After-Hours Study Access</span>
-            <span className="bg-[#ba0c2f] text-white text-[9px] font-bold px-1.5 py-0.5 rounded-full">
-              BUCKID
-            </span>
-          </button>
-
-          <button
-            onClick={() => setActiveTab('aid')}
-            className={`py-3 px-3.5 font-medium text-xs sm:text-sm border-b-2 flex items-center space-x-2 transition-colors whitespace-nowrap ${
-              activeTab === 'aid'
-                ? 'border-[#e8213f] text-white font-semibold bg-white/10'
-                : 'border-transparent text-gray-300 hover:text-white hover:bg-white/5 hover:border-gray-500'
-            }`}
-          >
-            <Award className="w-4 h-4" />
-            <span>Scholarships &amp; FAFSA</span>
+            <LayoutGrid className="w-4 h-4" />
+            <span className="hidden sm:inline">Student Toolkit</span>
+            <span className="sm:hidden">Toolkit</span>
+            <span className="text-[10px] font-semibold text-gray-400">{TOOLKIT_TABS.length}</span>
+            {inToolkit ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
           </button>
         </div>
+
+        {/* Student Toolkit: one click between tools while you're in it */}
+        {inToolkit && (
+          <div className="bg-[#3a3f47] border-b border-[#1c1f24] px-6 py-2 flex gap-1.5 shrink-0 overflow-x-auto">
+            {TOOLKIT_TABS.map((t) => {
+              const Icon = t.icon;
+              return (
+                <button
+                  key={t.id}
+                  onClick={() => setActiveTab(t.id)}
+                  className={`px-3 py-1.5 rounded-full text-xs font-medium flex items-center gap-1.5 whitespace-nowrap transition-colors ${
+                    activeTab === t.id ? 'bg-white text-gray-900 font-semibold' : 'text-gray-200 hover:bg-white/10 hover:text-white'
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5" />
+                  {t.label}
+                  {t.badge && <span className="bg-[#ba0c2f] text-white text-[9px] font-bold px-1.5 py-0.5 rounded-full">{t.badge}</span>}
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {activeTab === 'toolkit' && (
+          <div className="flex-1 overflow-y-auto p-4 sm:p-6 bg-[#f8fafc]">
+            <h3 className="text-base sm:text-lg font-bold text-gray-900">Student Toolkit</h3>
+            <p className="text-xs text-gray-600 mt-0.5 mb-4">
+              Everything beyond advising, in one place: pick a tool. Your advising assistant, plan, requirements and advisor are in the tabs above.
+            </p>
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {TOOLKIT_TABS.map((t) => {
+                const Icon = t.icon;
+                return (
+                  <button
+                    key={t.id}
+                    onClick={() => setActiveTab(t.id)}
+                    className="text-left bg-white border border-gray-200 rounded-lg p-4 hover:border-[#ba0c2f] hover:shadow-sm transition flex items-start gap-3"
+                  >
+                    <span className="w-9 h-9 rounded-md bg-red-50 text-[#ba0c2f] flex items-center justify-center shrink-0">
+                      <Icon className="w-4.5 h-4.5" />
+                    </span>
+                    <span>
+                      <span className="block text-sm font-semibold text-gray-900">{t.label}</span>
+                      <span className="block text-xs text-gray-600 mt-0.5">{t.blurb}</span>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         {/* TAB 1: ADVISING CHAT */}
         {activeTab === 'chat' && (

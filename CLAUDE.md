@@ -290,9 +290,12 @@ when the AI is down; the AI's `openTab` / `bookingReason` and `highStakesDecisio
   (`describeFeatures` in `src/lib/featureContext.ts`). Status questions ("do I have an advisor
   meeting?", "what am I watching?") go to the AI with that data plus a button, not a canned reply.
   The seat-alert watch list lives in `App.tsx` so it survives switching tabs.
-- Tab order: Advising Assistant, 4-Year Degree Plan, What-If Minor Audit, Degree Requirements,
-  Faculty Evaluations, Student Organizations, This Week at Ohio State, Advisor Scheduling, Seat Alerts, Office Hours, After-Hours Study Access,
-  Scholarships & FAFSA.
+- Tabs (`ADVISING_TABS` / `TOOLKIT_TABS` in `AiChatWidget.tsx`). Advising is the selling point, so only advising stays in the
+  main row: Advising Assistant, 4-Year Degree Plan, Degree Requirements, What-If Minor Audit, Advisor Scheduling (short labels
+  below 1280px). Everything else is in the **Student Toolkit** (Dec 2026), pinned at the right of the row: a hub page of tool
+  cards, plus a second row of tool pills while a tool is open: Office Hours, Faculty Evaluations, Waitlist & Seat Alerts,
+  Scholarships & FAFSA, After-Hours Study Access, Student Organizations, This Week at Ohio State. Chat buttons
+  (`openTab`) still open any tool directly. Put a new non-advising feature in `TOOLKIT_TABS`, not the main row.
 
 ## Student organizations
 
