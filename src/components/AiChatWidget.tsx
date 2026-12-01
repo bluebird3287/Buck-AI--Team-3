@@ -91,13 +91,13 @@ const ADVISING_TABS: TabDef[] = [
   { id: 'roadmap', label: '4-Year Degree Plan', short: '4-Year Plan', icon: BookOpen },
   { id: 'requirements', label: 'Degree Requirements', short: 'Requirements', icon: CheckCircle2 },
   { id: 'whatif', label: 'What-If Minor Audit', short: 'What-If Minor', icon: Sparkles },
+  { id: 'rmp', label: 'Faculty Evaluations', short: 'Faculty Evals', icon: Star },
   { id: 'advisor', label: 'Advisor Scheduling', short: 'My Advisor', icon: Calendar },
 ];
 
 // Everything else lives in the Student Toolkit (a hub page plus a second row of tools while one is open).
 const TOOLKIT_TABS: TabDef[] = [
   { id: 'officeHours', label: 'Office Hours', icon: Clock, blurb: 'When and where your professors and TAs hold office hours.' },
-  { id: 'rmp', label: 'Faculty Evaluations', icon: Star, blurb: 'Student ratings, workload and tips for every instructor and course.' },
   { id: 'seatAlerts', label: 'Waitlist & Seat Alerts', icon: BellRing, blurb: 'Watch full classes and get told when a seat opens.' },
   { id: 'aid', label: 'Scholarships & FAFSA', icon: Award, blurb: 'Aid deadlines, your FAFSA checklist and satisfactory progress.' },
   { id: 'studyAccess', label: 'After-Hours Study Access', icon: Building2, blurb: "Request BuckID access to your college's buildings after hours.", badge: 'BUCKID' },
@@ -404,7 +404,7 @@ export const AiChatWidget: React.FC<AiChatWidgetProps> = ({
               <button
                 key={t.id}
                 onClick={() => setActiveTab(t.id)}
-                className={`py-3 px-3.5 font-medium text-xs sm:text-sm border-b-2 flex items-center space-x-2 transition-colors relative whitespace-nowrap ${
+                className={`py-3 px-2.5 xl:px-3.5 font-medium text-xs sm:text-sm border-b-2 flex items-center space-x-1.5 xl:space-x-2 transition-colors relative whitespace-nowrap ${
                   activeTab === t.id
                     ? 'border-[#e8213f] text-white font-semibold bg-white/10'
                     : 'border-transparent text-gray-300 hover:text-white hover:bg-white/5 hover:border-gray-500'
@@ -421,15 +421,15 @@ export const AiChatWidget: React.FC<AiChatWidgetProps> = ({
           <button
             onClick={() => setActiveTab('toolkit')}
             aria-expanded={inToolkit}
-            className={`sticky right-0 ml-auto bg-[#2b2f36] shadow-[-12px_0_12px_-6px_rgba(0,0,0,0.5)] border-l border-white/15 py-3 px-3.5 font-medium text-xs sm:text-sm border-b-2 flex items-center space-x-2 transition-colors whitespace-nowrap ${
+            className={`sticky right-0 ml-auto bg-[#2b2f36] shadow-[-12px_0_12px_-6px_rgba(0,0,0,0.5)] border-l border-white/15 py-3 px-2.5 xl:px-3.5 font-medium text-xs sm:text-sm border-b-2 flex items-center space-x-2 transition-colors whitespace-nowrap ${
               inToolkit
                 ? 'border-b-[#e8213f] text-white font-semibold'
                 : 'border-b-transparent text-gray-300 hover:text-white hover:border-b-gray-500'
             }`}
           >
             <LayoutGrid className="w-4 h-4" />
-            <span className="hidden sm:inline">Student Toolkit</span>
-            <span className="sm:hidden">Toolkit</span>
+            <span className="hidden lg:inline">Student Toolkit</span>
+            <span className="lg:hidden">Toolkit</span>
             <span className="text-[10px] font-semibold text-gray-400">{TOOLKIT_TABS.length}</span>
             {inToolkit ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
           </button>
