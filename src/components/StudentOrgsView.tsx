@@ -4,7 +4,7 @@ import { ORG_DIRECTORY_URL, StudentOrg, StudentOrgData, officialListingUrl, sear
 
 // The directory (~2 MB, 1,500+ orgs) is its own chunk, loaded the first time this tab opens.
 let orgLoad: Promise<StudentOrgData> | null = null;
-const loadOrgs = () => (orgLoad ??= import('../data/studentOrgs.json').then((m) => m.default as unknown as StudentOrgData));
+export const loadOrgs = () => (orgLoad ??= import('../data/studentOrgs.json').then((m) => m.default as unknown as StudentOrgData));
 
 const PAGE_SIZE = 25;
 const selectClass =
@@ -14,7 +14,7 @@ const linkClass =
 
 const AUDIENCES = ['Undergraduate', 'Graduate', 'Professional'];
 
-const Logo: React.FC<{ org: StudentOrg }> = ({ org }) => {
+export const Logo: React.FC<{ org: StudentOrg }> = ({ org }) => {
   const [failed, setFailed] = useState(false);
   const initials = org.name
     .split(/\s+/)
