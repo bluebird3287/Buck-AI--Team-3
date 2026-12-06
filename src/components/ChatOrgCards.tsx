@@ -22,13 +22,21 @@ export function orgsForReply(orgs: StudentOrg[], reply: string, topic: string): 
   const named: { o: StudentOrg; at: number }[] = [];
   for (const o of orgs) {
     const short = shortName(o.name);
-    // "The Baja SAE Team" is also just "Baja SAE"
+    // "The Baja SAE Team" is also just "Baja SAE" (but "Business Club" is not just "business")
     const bare = short.replace(/^the\s+/, '').replace(/\s+(team|club)$/, '');
-    for (const n of new Set([o.name.toLowerCase(), short, bare])) {
+    const names = [o.name.toLowerCase(), short, ...(bare.includes(' ') ? [bare] : [])];
+    for (const n of new Set(names)) {
       if (n.length < 5) continue;
-      const m = new RegExp(`(^|[^a-z0-9])${escapeRe(n)}($|[^a-z0-9])`).exec(text);
-      if (m) {
-        named.push({ o, at: m.index });
+      const re = new RegExp(`(^|[^a-z0-9])${escapeRe(n)}($|[^a-z0-9])`, 'g');
+      let m: RegExpExecArray | null;
+      let at = -1;
+      // A club's name is capitalized in the reply; "a business student" doesn't name an org
+      while ((m = re.exec(text)) && at < 0) {
+        const start = m.index + m[1].length;
+        if (/[A-Z0-9]/.test(reply[start])) at = start;
+      }
+      if (at >= 0) {
+        named.push({ o, at });
         break;
       }
     }
