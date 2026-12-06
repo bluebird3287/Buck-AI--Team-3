@@ -14,6 +14,7 @@ import { AdvisorSchedulingView } from './components/AdvisorSchedulingView';
 import { SummaryConfirmationView } from './components/SummaryConfirmationView';
 import { PlanTerms, activePlanTerms, defaultPlanTerms, futureTerms, normalizeSemesters, parseTerm, planPrefsFromText, termKey } from './lib/studentProfile';
 import { onlineInSummer } from './lib/onlineCourses';
+import { spillIntoSummer } from './lib/summerSpill';
 import { TermPlanModal } from './components/TermPlanModal';
 import {
   ChatConversation,
@@ -622,6 +623,33 @@ export default function App({ profile, initialRoadmap, onRoadmapChange, curricul
           notes = balanceNotes(plan);
           const list = filled.added.map((a) => `${a.code} (${a.term}) for ${a.requirement}`).join('; ');
           planSummary = `${planSummary ? `${planSummary}\n\n` : ''}I also added ${list}. Each has a "See alternatives" menu in the 4-Year Plan if you'd rather take a different option.`;
+        }
+      }
+      // Terms still over 18 credits: move flexible classes into the summer the student chose (the planner tends to leave it empty)
+      if (hasSummer) {
+        const spill = spillIntoSummer(plan, {
+          summerIds: allowed.filter((t) => t.season === 'Summer').map((t) => t.id),
+          summerMaxCourses: summerMax,
+          onlineOnly: summerOnline,
+          isOnlineInSummer: onlineInSummer,
+          // A move may not add a prerequisite, standing, or offered-season problem
+          validate: curriculum
+            ? (() => {
+                const problems = (p: Semester[]) => {
+                  const a = auditDegree(curriculum, specIds, p, student.earnedCredits, student.minor);
+                  return a.prereqWarnings.filter((w) => w.planned).length + a.scheduleWarnings.filter((w) => w.blocking && w.code).length;
+                };
+                const base = problems(plan);
+                return (p: Semester[]) => problems(p) <= base;
+              })()
+            : undefined,
+        });
+        if (spill.moved.length) {
+          plan = spill.plan;
+          gaps = [...termGaps(plan), ...(curriculum ? planGaps(auditDegree(curriculum, specIds, plan, student.earnedCredits, student.minor)) : [])];
+          notes = balanceNotes(plan);
+          const list = spill.moved.map((m) => `${m.code} from ${m.from} to ${m.to}`).join(', ');
+          planSummary = `${planSummary ? `${planSummary}\n\n` : ''}To keep each term at 18 credits or fewer, I moved ${list}.`;
         }
       }
       setRoadmap(plan);
