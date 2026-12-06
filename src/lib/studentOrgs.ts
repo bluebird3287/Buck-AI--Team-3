@@ -81,7 +81,8 @@ export const tokensOf = (q: string) =>
     .toLowerCase()
     .replace(/[^a-z0-9&'\- ]+/g, ' ')
     .split(/\s+/)
-    .map((w) => w.replace(/^'+|'+$/g, ''))
+    // Drop apostrophes so contractions ("I'm", "what's") hit the stop list instead of becoming required words
+    .map((w) => w.replace(/'/g, ''))
     .filter((w) => w.length > 1 && !STOP.has(w));
 
 // One searchable lowercase string per field, built once per org

@@ -308,7 +308,11 @@ the Ohio Union's public directory API behind https://activities.osu.edu/involvem
 - **No individual people in the data**: this repo is public, so officers' and advisors' names and emails are dropped, an org
   email that is an officer's name.#@osu.edu address is dropped, and name.# addresses in free text become a pointer to the
   official listing. The script fails if one slips through. Students reach an org through its own email/website/socials or
-  the official listing link (the directory's search by name, since it has no per-org URL).
+  the official listing link (the directory's search by name, since it has no per-org URL). Free text is scrubbed too:
+  each org's officer/advisor names (from its detail record), bare usernames like `doe.12` with the name written next to
+  them, names given with a role or contact ("Jane Doe (President)"), and phone numbers become "an officer" or a pointer
+  to the listing, and the build fails if any are left. `node scripts/build-student-orgs.mjs --scrub-only` re-applies
+  this to the current file without a refresh. A name written with none of those cues can still slip through.
 - The Student Organizations tab (`StudentOrgsView`) loads the JSON lazily (its own chunk). Search and ranking live in
   `src/lib/studentOrgs.ts`, shared with the server so the tab and the chat rank orgs the same way.
 - Chat: `ORG_QUESTION` (clubs, orgs, Greek life, honor societies, "get involved") gives a button that opens the tab
