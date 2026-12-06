@@ -517,6 +517,24 @@ export default function App({ profile, initialRoadmap, onRoadmapChange, curricul
           .filter((s) => s.status === 'planned' && isSummer(s) && summerOnline)
           .flatMap((s) => s.courses.filter((c) => c.code !== 'ELECTIVE' && !onlineInSummer(c.code)).map((c) => ({ s, c })))
           .map(({ s, c }) => `${c.code} in ${s.name} isn't offered online in summer; the student only takes online summer classes. Replace it with an online option or move it to Autumn/Spring.`),
+        // Over the 18-credit cap: say where the extra classes can go (a chosen summer first, then the lightest terms)
+        ...p
+          .filter((s) => s.status === 'planned' && !isSummer(s) && s.totalCredits > 18)
+          .map((s) => {
+            // A chosen term may not be in the plan yet (an empty summer), so go by the chosen terms
+            const room = allowed
+              .filter((t) => t.id !== s.id && !lockedIds.has(t.id))
+              .map((t) => {
+                const sem = p.find((x) => x.id === t.id);
+                return { label: t.label, summer: t.season === 'Summer', credits: sem?.totalCredits ?? 0, classes: sem?.courses.length ?? 0 };
+              })
+              .filter((t) => (t.summer ? summerMax == null || t.classes < summerMax : t.credits < 18))
+              .sort((a, b) => Number(b.summer) - Number(a.summer) || a.credits - b.credits)
+              .map((t) => `${t.label} (${t.credits} credits)`);
+            return `${s.name} has ${s.totalCredits} credits; Ohio State caps a term at 18. Move ${Math.ceil(s.totalCredits - 18) <= 3 ? 'a class' : 'classes'} out of it${
+              room.length ? ` into ${room.join(' or ')}` : ''
+            }, keeping prerequisites in order.`;
+          }),
       ];
       // Workload balance and extra credits: worth fixing, but not missing requirements
       const balanceNotes = (p: Semester[]) => {

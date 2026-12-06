@@ -45,6 +45,7 @@ import { SeatAlertsView, WatchedCourse } from './SeatAlertsView';
 import { AfterHoursAccessView } from './AfterHoursAccessView';
 import { DegreeRequirementsView } from './DegreeRequirementsView';
 import { StudentOrgsView } from './StudentOrgsView';
+import { ChatOrgCards } from './ChatOrgCards';
 import { ScholarshipsAidView } from './ScholarshipsAidView';
 import { CampusNewsletterView } from './CampusNewsletterView';
 import { Curriculum, DegreeAudit, ElectiveSlot, GeOption, choiceSlotFor, geSlotFor, requiredFor } from '../lib/requirements';
@@ -656,6 +657,15 @@ export const AiChatWidget: React.FC<AiChatWidgetProps> = ({
                       </div>
                     )}
                   </div>
+
+                  {/* The clubs this reply recommends: logo on the left, the key facts as bullets; a card opens that org */}
+                  {msg.role === 'assistant' && !msg.pending && msg.action?.tab === 'orgs' && (
+                    <ChatOrgCards
+                      reply={msg.text}
+                      topic={msg.action.note ?? ''}
+                      onOpen={(org) => runAction({ ...msg.action!, note: org.name })}
+                    />
+                  )}
                 </div>
               ))}
 
