@@ -10,7 +10,7 @@ interface MinorAuditViewProps {
   roadmap: Semester[];
   audit: DegreeAudit | null;
   onAsk: (prompt: string) => void;
-  onAddToPlan: (prompt: string) => void;
+  onAddToPlan: (prompt: string, minorName: string) => void;
   onDeclare: (prompt: string) => void;
 }
 
@@ -194,6 +194,7 @@ export const MinorAuditView: React.FC<MinorAuditViewProps> = ({
               onClick={() =>
                 onAddToPlan(
                   `Add the ${minor.name} to my plan: schedule its remaining requirements (${remaining.join('; ') || 'none'}) in my planned terms without delaying graduation, respecting prerequisites.`,
+                  minor.name,
                 )
               }
               className="flex items-center gap-1.5 text-xs font-semibold px-3 py-2 rounded bg-gray-900 hover:bg-black text-white"
