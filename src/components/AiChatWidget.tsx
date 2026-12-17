@@ -122,6 +122,7 @@ interface AiChatWidgetProps {
   onDeleteConversation: (id: string) => void;
   roadmap: Semester[];
   onUpdateRoadmap: (promptText: string) => Promise<RoadmapUpdateResult | null>;
+  onAddMinorToPlan?: (minorName: string, promptText: string) => Promise<RoadmapUpdateResult | null>;
   onReplaceCourse?: (semesterId: string, index: number, option: GeOption) => void;
   isRoadmapUpdating: boolean;
   roadmapStage?: string;
@@ -161,6 +162,7 @@ export const AiChatWidget: React.FC<AiChatWidgetProps> = ({
   onDeleteConversation,
   roadmap,
   onUpdateRoadmap,
+  onAddMinorToPlan,
   onReplaceCourse,
   isRoadmapUpdating,
   roadmapStage,
@@ -943,9 +945,11 @@ export const AiChatWidget: React.FC<AiChatWidgetProps> = ({
               setActiveTab('chat');
               onSendMessage(prompt);
             }}
-            onAddToPlan={(prompt) => {
+            onAddToPlan={async (prompt, minorName) => {
               setActiveTab('roadmap');
-              updateRoadmapAndReport(prompt);
+              if (!onAddMinorToPlan) return updateRoadmapAndReport(prompt);
+              setRoadmapResult(null);
+              setRoadmapResult(await onAddMinorToPlan(minorName, prompt));
             }}
             onDeclare={(prompt) => {
               setActiveTab('chat');

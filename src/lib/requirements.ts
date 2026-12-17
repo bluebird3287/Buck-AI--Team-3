@@ -1033,12 +1033,13 @@ export function auditDegree(
 // Minors, special programs, and specializations a chat message names ("What would the Psychology minor take?",
 // "How do I get into Finance Honors?"), with their full requirements and the student's progress, so the chat can answer
 // about programs the student isn't in yet. A general "honors"/"combined degree" question lists every program open to them.
-export function describeProgramsMentioned(curriculum: Curriculum, text: string, semesters: Semester[], max = 4): string {
+// Minors, specializations/majors, and special programs named in a message ("add the Marketing minor")
+export function programsNamedIn(curriculum: Curriculum, text: string, max = 4, kinds?: Program['kind'][]): Program[] {
   const t = ` ${text.toLowerCase().replace(/[^a-z0-9&+ ]/g, ' ').replace(/\s+/g, ' ')} `;
   const key = (name: string) =>
     name.toLowerCase().replace(/\(.*?\)/g, ' ').replace(/\b(minor|program|specialization|track)\b/g, ' ').replace(/[^a-z0-9&+ ]/g, ' ').replace(/\s+/g, ' ').trim();
-  const pool = [...curriculum.availableSpecialPrograms, ...curriculum.minors, ...curriculum.specializations];
-  const named = pool
+  const pool = [...curriculum.availableSpecialPrograms, ...curriculum.minors, ...curriculum.specializations].filter((p) => !kinds || kinds.includes(p.kind));
+  return pool
     .map((p) => ({ p, k: key(p.name) }))
     .filter(({ k }) => k.length >= 4 && t.includes(` ${k} `))
     // "Business Analytics" over "Business" when both match
@@ -1046,6 +1047,11 @@ export function describeProgramsMentioned(curriculum: Curriculum, text: string, 
     .filter(({ k }, i, all) => !all.slice(0, i).some((x) => x.k.includes(k)))
     .slice(0, max)
     .map(({ p }) => p);
+}
+
+export function describeProgramsMentioned(curriculum: Curriculum, text: string, semesters: Semester[], max = 4): string {
+  const t = ` ${text.toLowerCase().replace(/[^a-z0-9&+ ]/g, ' ').replace(/\s+/g, ' ')} `;
+  const named = programsNamedIn(curriculum, text, max);
   const lines: string[] = [];
   for (const p of named) {
     const kind = p.kind === 'special' ? 'special program' : p.kind === 'minor' ? 'minor' : 'specialization/major';

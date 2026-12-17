@@ -25,7 +25,7 @@ import {
   renameConversation,
   saveChatMessage,
 } from './lib/chatLog';
-import { Curriculum, Program, auditDegree, describeProgramsMentioned, catalogCredits, describeAudit, findProgram, guessSpecializations, majorLabel, minorBlockReason, planGaps, programIncludes, summerOnlineOptions, fillOpenRequirements, GeOption } from './lib/requirements';
+import { Curriculum, Program, auditDegree, describeProgramsMentioned, programsNamedIn, catalogCredits, describeAudit, findProgram, guessSpecializations, majorLabel, minorBlockReason, planGaps, programIncludes, summerOnlineOptions, fillOpenRequirements, GeOption } from './lib/requirements';
 import { SurveyModal } from './components/SurveyModal';
 import { OfficeHoursLoad, describeOfficeHours, loadOfficeHours } from './lib/officeHours';
 import { ReviewStat, describeFeatures, loadReviewStats } from './lib/featureContext';
@@ -373,11 +373,13 @@ export default function App({ profile, initialRoadmap, onRoadmapChange, curricul
       // Claude flags requests to build or change the roadmap; keywords are the backup.
       const wantsRoadmap = typeof data.roadmapRequest?.build === 'boolean' ? data.roadmapRequest.build : ROADMAP_REQUEST.test(text);
 
-      // A specialization or minor change in the chat is applied to the student's BuckAI profile and plan
-      const changeRequested =
-        !!data.programChange &&
-        (Array.isArray(data.programChange.specializations) || typeof data.programChange.minor === 'string' || Array.isArray(data.programChange.specialPrograms));
-      const change = changeRequested ? applyProgramChange(data.programChange) : null;
+      // A specialization or minor change in the chat is applied to the student's BuckAI profile and plan.
+      // Only the kinds of program this message is about count, so a later request can't undo an earlier change;
+      // a plan request that adds a minor ("add the Marketing minor to my plan") also declares it.
+      const lastReply = [...messages].reverse().find((m) => m.role === 'assistant')?.text ?? '';
+      const programChange = programChangeFor(text, lastReply, data.programChange) ?? (wantsRoadmap ? minorAddedIn(text) : null);
+      const changeRequested = !!programChange;
+      const change = programChange ? applyProgramChange(programChange) : null;
       const planning = wantsRoadmap || !!change?.applied;
 
       // Big decisions (dropping a class, withdrawing, Pass/Non-Pass, ...) get a card built from the student's own
@@ -410,7 +412,8 @@ export default function App({ profile, initialRoadmap, onRoadmapChange, curricul
       const hasPlan = (change?.context.plan ?? roadmap).some((s) => s.status === 'planned' && s.courses.length);
       if (wantsRoadmap || (change?.applied && hasPlan)) {
         setIsChatLoading(false);
-        const instructions = data.roadmapRequest?.instructions || (change?.applied ? change.summary : text);
+        const instructions =
+          [change?.applied ? change.summary : '', data.roadmapRequest?.instructions || (change?.applied ? '' : text)].filter(Boolean).join(' ') || text;
         await buildRoadmapFromChat(instructions, change?.applied ? change.context : undefined);
       }
     } catch (err) {
@@ -668,7 +671,14 @@ export default function App({ profile, initialRoadmap, onRoadmapChange, curricul
   // Before any plan is built, ask which terms the student wants classes in (e.g. no summers).
   // Resolves with their choice, or null if they cancel.
   const [termPrompt, setTermPrompt] = useState<{ initial: PlanTerms; resolve: (plan: PlanTerms | null) => void } | null>(null);
-  const askTermPlan = (initial: PlanTerms) => new Promise<PlanTerms | null>((resolve) => setTermPrompt({ initial, resolve }));
+  // A newer request replaces one still waiting at the picker; the older one is cancelled instead of hanging forever
+  const askTermPlan = (initial: PlanTerms) =>
+    new Promise<PlanTerms | null>((resolve) =>
+      setTermPrompt((prev) => {
+        prev?.resolve(null);
+        return { initial, resolve };
+      }),
+    );
   // The saved term choices, adjusted by anything the request says about summers
   // ("only 1-2 online classes over the summers"), for the student to confirm.
   const termsFor = (text: string): PlanTerms => {
@@ -709,10 +719,23 @@ export default function App({ profile, initialRoadmap, onRoadmapChange, curricul
   // From the 4-Year Plan tab's chat. Like the main chat, it first asks which terms to plan (pre-filled
   // from their saved choices and anything the request says about summers), and returns what happened
   // so the tab can show it next to the plan.
-  const handleUpdateRoadmap = async (promptText: string): Promise<RoadmapUpdateResult | null> => {
+  const handleUpdateRoadmap = async (promptText: string, context?: PlanContext, direct = false): Promise<RoadmapUpdateResult | null> => {
+    const lower = promptText.toLowerCase();
+    // "Switch my specialization to Finance" or "add the Marketing minor" changes a program, not just the plan:
+    // send it through the chat, which saves the change to the profile and then rebuilds the plan.
+    if (
+      !context &&
+      !direct &&
+      !isExploring(lower) &&
+      /\b(add|adding|declare|pick up|switch|change|drop|remove|stop|only pursue|instead)\b/.test(lower) &&
+      /\b(minor|specializ|major|concentration|honors)/.test(lower)
+    ) {
+      void handleSendMessage(promptText);
+      return { ok: true, text: "That changes your programs, so I'm handling it in the Advising Assistant chat: it updates your profile first, then rebuilds this plan." };
+    }
     const terms = await askTermPlan(termsFor(promptText));
     if (!terms) return null;
-    const result = await buildRoadmap(promptText, terms);
+    const result = await buildRoadmap(promptText, terms, context);
     if (!result) {
       return {
         ok: false,
@@ -729,6 +752,18 @@ export default function App({ profile, initialRoadmap, onRoadmapChange, curricul
             }\nSee the Degree Requirements tab, or bring this to your advisor.`
           : changed) + overloadNote(result.plan) + workloadNotes(result.notes),
     };
+  };
+
+  // What-If Minor Audit's "Add to my 4-year plan": declare the minor in BuckAI, then plan its classes. Planning the
+  // classes alone left the profile without the minor, so the next rebuild took them back out.
+  const handleAddMinorToPlan = async (minorName: string, promptText: string): Promise<RoadmapUpdateResult | null> => {
+    const already = curriculum && profile.minor ? findProgram(curriculum.minors, profile.minor)?.name === minorName : false;
+    if (already) return handleUpdateRoadmap(promptText, undefined, true);
+    const change = applyProgramChange({ minor: minorName });
+    if (!change.applied) return { ok: false, text: change.message.text };
+    const result = await handleUpdateRoadmap(`${change.summary} ${promptText}`, change.context);
+    const saved = `I added the **${minorTitle(minorName)}** to your BuckAI profile${profile.minor ? ` (replacing the ${minorTitle(profile.minor)})` : ''}, so every plan and requirements check now includes it.`;
+    return result ? { ...result, text: `${saved}\n\n${result.text}` } : { ok: true, text: `${saved} Your plan wasn't rebuilt; ask me whenever you're ready.` };
   };
 
   const workloadNotes = (notes: string[]) => (notes.length ? `\n\nWorkload notes:\n- ${notes.join('\n- ')}` : '');
@@ -797,6 +832,48 @@ export default function App({ profile, initialRoadmap, onRoadmapChange, curricul
       };
     }
     setMessages((prev) => prev.map((m) => (m.id === statusId ? reply : m)));
+  };
+
+  // The AI's programChange often repeats fields the student didn't touch: their original major from earlier in the
+  // chat, "" for the minor, or an empty special-program list. Applied as-is, that undoes an earlier change. Keep a
+  // field only when the message (or the question it answers, for "yes, do it") is about that kind of program, and
+  // remove the minor only when they asked to.
+  const programChangeFor = (text: string, lastReply: string, request: ProgramChangeRequest | null | undefined): ProgramChangeRequest | null => {
+    if (!request || typeof request !== 'object') return null;
+    // A bare "yes, do it" confirms the change BuckAI just offered, so that reply says what it's about
+    const confirming = /^\s*(yes|yeah|yep|yup|sure|ok(ay)?|do it|please|go ahead|sounds good|that works|perfect|correct)\b/i.test(text) && text.trim().length < 60;
+    const context = confirming ? `${text}\n${lastReply}` : text;
+    const lower = context.toLowerCase();
+    const named = curriculum ? (['specialization', 'minor', 'special'] as const).flatMap((k) => programsNamedIn(curriculum, context, 8, [k])) : [];
+    // "Marketing minor" also names the Marketing specialization; it only counts as the minor
+    const key = (name: string) => name.toLowerCase().replace(/\(.*?\)/g, '').replace(/\bminor\b/g, '').trim();
+    const minorKeys = named.filter((p) => p.kind === 'minor').map((p) => key(p.name));
+    const mentions = (kind: Program['kind']) =>
+      named.some((p) => p.kind === kind && !(kind === 'specialization' && minorKeys.includes(key(p.name)) && /\bminor/.test(lower)));
+    const out: ProgramChangeRequest = {};
+    if (Array.isArray(request.specializations) && (/\b(specializ|major|concentration|track)/.test(lower) || mentions('specialization')))
+      out.specializations = request.specializations;
+    if (typeof request.minor === 'string') {
+      const removing = /\b(drop|remove|stop|quit|cancel|undeclare|get rid of|no longer|don'?t want|without)\b/.test(lower);
+      if (request.minor.trim() ? /\bminor/.test(lower) || mentions('minor') : removing && /\bminor/.test(lower)) out.minor = request.minor;
+    }
+    if (
+      Array.isArray(request.specialPrograms) &&
+      (/\b(honors|scholars|combined|accelerated|dual degree|research distinction|special program|bs\/ms|ba\/ma|pre-?health)\b/.test(lower) || mentions('special'))
+    )
+      out.specialPrograms = request.specialPrograms;
+    return Object.keys(out).length ? out : null;
+  };
+
+  // "Add the Marketing minor to my plan": a plan request that names one minor to add also declares it in BuckAI,
+  // or the next rebuild (which plans only declared programs) would take its classes back out.
+  const minorAddedIn = (text: string): ProgramChangeRequest | null => {
+    const lower = text.toLowerCase();
+    if (!curriculum || isExploring(lower) || !/\b(add|adding|declare|pick up|picking up|take on|start|switch|change)\b/.test(lower)) return null;
+    const minors = programsNamedIn(curriculum, text, 8, ['minor']);
+    if (minors.length !== 1 || !/\bminor/.test(lower)) return null;
+    const current = profile.minor ? findProgram(curriculum.minors, profile.minor) : undefined;
+    return current === minors[0] ? null : { minor: minors[0].name };
   };
 
   // Applies a specialization or minor change the student asked for in the chat: saves it to their
@@ -1127,7 +1204,8 @@ export default function App({ profile, initialRoadmap, onRoadmapChange, curricul
         onRenameConversation={handleRenameConversation}
         onDeleteConversation={handleDeleteConversation}
         roadmap={roadmap}
-        onUpdateRoadmap={handleUpdateRoadmap}
+        onUpdateRoadmap={(prompt) => handleUpdateRoadmap(prompt)}
+        onAddMinorToPlan={handleAddMinorToPlan}
         onReplaceCourse={handleReplaceCourse}
         isRoadmapUpdating={isRoadmapUpdating}
         roadmapStage={roadmapStage}
