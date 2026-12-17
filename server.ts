@@ -594,7 +594,11 @@ ${featureSummary || 'Not available.'}
 
 Programs available (use these exact names in "programChange"):
 ${programOptions
-  ? `- Degree: ${programOptions.degree}\n- Specializations: ${(programOptions.specializations || []).join('; ') || 'none to choose'}\n- Special programs this student can join: ${(programOptions.specialPrograms || []).join('; ') || 'none'}\n- Minors this student can add: ${(programOptions.minors || []).join('; ')}${
+  ? `${
+      programOptions.current
+        ? `- The student's programs NOW (start every "programChange" list from these): specializations/majors: ${(programOptions.current.specializations || []).join('; ') || 'none'}; minor: ${programOptions.current.minor || 'none'}; special programs: ${(programOptions.current.specialPrograms || []).join('; ') || 'none'}\n`
+        : ''
+    }- Degree: ${programOptions.degree}\n- Specializations: ${(programOptions.specializations || []).join('; ') || 'none to choose'}\n- Special programs this student can join: ${(programOptions.specialPrograms || []).join('; ') || 'none'}\n- Minors this student can add: ${(programOptions.minors || []).join('; ')}${
       programOptions.closedMinors?.length ? `\n- Minors closed to this student's major (don't add these; explain why): ${programOptions.closedMinors.join('; ')}` : ''
     }`
   : 'Not available. Leave "programChange" null and point the student to "My classes".'}

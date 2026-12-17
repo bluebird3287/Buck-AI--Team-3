@@ -25,6 +25,7 @@ import {
   renameConversation,
   saveChatMessage,
 } from './lib/chatLog';
+import { ProgramChangeRequest, isExploring, minorAddedIn, programChangeFor, resolveProgramChange } from './lib/programChange';
 import { Curriculum, Program, auditDegree, describeProgramsMentioned, programsNamedIn, catalogCredits, describeAudit, findProgram, guessSpecializations, majorLabel, minorBlockReason, planGaps, programIncludes, summerOnlineOptions, fillOpenRequirements, GeOption } from './lib/requirements';
 import { SurveyModal } from './components/SurveyModal';
 import { OfficeHoursLoad, describeOfficeHours, loadOfficeHours } from './lib/officeHours';
@@ -54,11 +55,6 @@ interface AppProps {
 }
 
 // What the advising chat asks BuckAI to change about the student's programs
-interface ProgramChangeRequest {
-  specializations?: string[] | null; // the student's full new list of specializations
-  minor?: string | null; // a minor's name, "" to remove it
-  specialPrograms?: string[] | null; // the student's full new list of special programs (honors, combined degrees...)
-}
 
 // The student's profile, plan, and requirements after a change, for building a plan right away
 interface PlanContext {
@@ -355,6 +351,12 @@ export default function App({ profile, initialRoadmap, onRoadmapChange, curricul
           programOptions: curriculum
             ? {
                 degree: curriculum.degree.name,
+                // What the student has now (also in the profile), so a change keeps the programs they didn't mention
+                current: {
+                  specializations: specializationIds.map((id) => curriculum.specializations.find((p) => p.id === id)?.name).filter(Boolean),
+                  minor: profile.minor || null,
+                  specialPrograms: (profile.specialProgramIds ?? []).map((id) => curriculum.availableSpecialPrograms.find((p) => p.id === id)?.name).filter(Boolean),
+                },
                 specializations: curriculum.specializations.map((p) => p.name),
                 specialPrograms: curriculum.availableSpecialPrograms.map((p) => p.name),
                 minors: curriculum.minors.filter((p) => !minorBlockReason(p, curriculum.degree, specializationIds)).map((p) => p.name),
@@ -377,7 +379,7 @@ export default function App({ profile, initialRoadmap, onRoadmapChange, curricul
       // Only the kinds of program this message is about count, so a later request can't undo an earlier change;
       // a plan request that adds a minor ("add the Marketing minor to my plan") also declares it.
       const lastReply = [...messages].reverse().find((m) => m.role === 'assistant')?.text ?? '';
-      const programChange = programChangeFor(text, lastReply, data.programChange) ?? (wantsRoadmap ? minorAddedIn(text) : null);
+      const programChange = programChangeFor(curriculum, text, lastReply, data.programChange, { specIds: specializationIds, minor: profile.minor || '', specialIds: profile.specialProgramIds ?? [] }) ?? (wantsRoadmap ? minorAddedIn(curriculum, profile.minor || '', text) : null);
       const changeRequested = !!programChange;
       const change = programChange ? applyProgramChange(programChange) : null;
       const planning = wantsRoadmap || !!change?.applied;
@@ -834,48 +836,6 @@ export default function App({ profile, initialRoadmap, onRoadmapChange, curricul
     setMessages((prev) => prev.map((m) => (m.id === statusId ? reply : m)));
   };
 
-  // The AI's programChange often repeats fields the student didn't touch: their original major from earlier in the
-  // chat, "" for the minor, or an empty special-program list. Applied as-is, that undoes an earlier change. Keep a
-  // field only when the message (or the question it answers, for "yes, do it") is about that kind of program, and
-  // remove the minor only when they asked to.
-  const programChangeFor = (text: string, lastReply: string, request: ProgramChangeRequest | null | undefined): ProgramChangeRequest | null => {
-    if (!request || typeof request !== 'object') return null;
-    // A bare "yes, do it" confirms the change BuckAI just offered, so that reply says what it's about
-    const confirming = /^\s*(yes|yeah|yep|yup|sure|ok(ay)?|do it|please|go ahead|sounds good|that works|perfect|correct)\b/i.test(text) && text.trim().length < 60;
-    const context = confirming ? `${text}\n${lastReply}` : text;
-    const lower = context.toLowerCase();
-    const named = curriculum ? (['specialization', 'minor', 'special'] as const).flatMap((k) => programsNamedIn(curriculum, context, 8, [k])) : [];
-    // "Marketing minor" also names the Marketing specialization; it only counts as the minor
-    const key = (name: string) => name.toLowerCase().replace(/\(.*?\)/g, '').replace(/\bminor\b/g, '').trim();
-    const minorKeys = named.filter((p) => p.kind === 'minor').map((p) => key(p.name));
-    const mentions = (kind: Program['kind']) =>
-      named.some((p) => p.kind === kind && !(kind === 'specialization' && minorKeys.includes(key(p.name)) && /\bminor/.test(lower)));
-    const out: ProgramChangeRequest = {};
-    if (Array.isArray(request.specializations) && (/\b(specializ|major|concentration|track)/.test(lower) || mentions('specialization')))
-      out.specializations = request.specializations;
-    if (typeof request.minor === 'string') {
-      const removing = /\b(drop|remove|stop|quit|cancel|undeclare|get rid of|no longer|don'?t want|without)\b/.test(lower);
-      if (request.minor.trim() ? /\bminor/.test(lower) || mentions('minor') : removing && /\bminor/.test(lower)) out.minor = request.minor;
-    }
-    if (
-      Array.isArray(request.specialPrograms) &&
-      (/\b(honors|scholars|combined|accelerated|dual degree|research distinction|special program|bs\/ms|ba\/ma|pre-?health)\b/.test(lower) || mentions('special'))
-    )
-      out.specialPrograms = request.specialPrograms;
-    return Object.keys(out).length ? out : null;
-  };
-
-  // "Add the Marketing minor to my plan": a plan request that names one minor to add also declares it in BuckAI,
-  // or the next rebuild (which plans only declared programs) would take its classes back out.
-  const minorAddedIn = (text: string): ProgramChangeRequest | null => {
-    const lower = text.toLowerCase();
-    if (!curriculum || isExploring(lower) || !/\b(add|adding|declare|pick up|picking up|take on|start|switch|change)\b/.test(lower)) return null;
-    const minors = programsNamedIn(curriculum, text, 8, ['minor']);
-    if (minors.length !== 1 || !/\bminor/.test(lower)) return null;
-    const current = profile.minor ? findProgram(curriculum.minors, profile.minor) : undefined;
-    return current === minors[0] ? null : { minor: minors[0].name };
-  };
-
   // Applies a specialization or minor change the student asked for in the chat: saves it to their
   // profile and takes classes that only served a dropped program out of their planned terms.
   const applyProgramChange = (request: ProgramChangeRequest) => {
@@ -892,54 +852,24 @@ export default function App({ profile, initialRoadmap, onRoadmapChange, curricul
     const unchanged = (text: string) => ({ applied: false, message: say(text), summary: '', context: { specIds: specializationIds, profile, plan: roadmap } });
     if (!curriculum) return unchanged("I couldn't load your degree requirements, so I didn't change anything. Update it under **My classes** instead.");
 
-    let specIds = specializationIds;
-    const unmatched: string[] = [];
-    // Degrees with specializations (every Fisher BSBA, and Engineering majors like ECE) need at least one
-    if (Array.isArray(request.specializations) && !request.specializations.length && curriculum.specializations.length) {
-      return unchanged(
-        `Your ${degreeName} needs at least one specialization, so I didn't drop it. Tell me which one you'd like instead (for example, "switch to ${curriculum.specializations[0].name}").`,
-      );
-    }
-    if (Array.isArray(request.specializations) && request.specializations.length) {
-      const found = request.specializations.map((name) => {
-        const p = findProgram(curriculum.specializations, String(name));
-        if (!p) unmatched.push(String(name));
-        return p?.id;
-      });
-      const ids = [...new Set(found.filter((id): id is string => !!id))];
-      if (ids.length && !unmatched.length) specIds = ids;
-    }
-    let minor = profile.minor || '';
-    if (typeof request.minor === 'string') {
-      const p = request.minor.trim() ? findProgram(curriculum.minors, request.minor) : undefined;
-      if (request.minor.trim() && !p) unmatched.push(request.minor);
-      else minor = p?.name ?? '';
-    }
-    // Special programs (honors, combined degrees, ...) the student joins or leaves
     const currentSpecials = profile.specialProgramIds ?? [];
-    let specialIds = currentSpecials;
-    if (Array.isArray(request.specialPrograms)) {
-      const found = request.specialPrograms.map((name) => {
-        const p = findProgram(curriculum.availableSpecialPrograms, String(name));
-        if (!p) unmatched.push(String(name));
-        return p?.id;
-      });
-      specialIds = [...new Set(found.filter((id): id is string => !!id))];
+    const resolved = resolveProgramChange(curriculum, { specIds: specializationIds, minor: profile.minor || '', specialIds: currentSpecials }, request);
+    if (!resolved.ok) {
+      if (resolved.reason === 'no_specialization')
+        return unchanged(
+          `Your ${degreeName} needs at least one specialization, so I didn't drop it. Tell me which one you'd like instead (for example, "switch to ${curriculum.specializations[0].name}").`,
+        );
+      if (resolved.reason === 'unmatched')
+        return unchanged(
+          `I couldn't match ${(resolved.names ?? []).map((n) => `"${n}"`).join(' and ')} to a program in BuckAI, so I didn't change anything. You can pick it under **My classes**.`,
+        );
+      if (resolved.reason === 'blocked')
+        return unchanged(`I can't add the **${resolved.minor!.name}**: ${resolved.why} The What-If Minor Audit tab shows the minors you can add.`);
+      return unchanged(
+        `Your BuckAI profile already lists **${majorLabel(curriculum, specializationIds) || profile.major}**${profile.minor ? ` with the **${minorTitle(profile.minor)}**` : ' with no minor'}, so nothing changed.`,
+      );
     }
-    const sameSpecials = specialIds.length === currentSpecials.length && specialIds.every((id) => currentSpecials.includes(id));
-    if (unmatched.length)
-      return unchanged(
-        `I couldn't match ${unmatched.map((n) => `"${n}"`).join(' and ')} to a program in BuckAI, so I didn't change anything. You can pick it under **My classes**.`,
-      );
-    // Same rule as the What-If Minor Audit: some minors are closed to the student's degree or specialization
-    const chosenMinor = minor ? findProgram(curriculum.minors, minor) : undefined;
-    const blocked = chosenMinor && minor !== (profile.minor || '') ? minorBlockReason(chosenMinor, curriculum.degree, specIds) : null;
-    if (blocked) return unchanged(`I can't add the **${chosenMinor!.name}**: ${blocked} The What-If Minor Audit tab shows the minors you can add.`);
-    const sameSpecs = specIds.length === specializationIds.length && specIds.every((id) => specializationIds.includes(id));
-    if (sameSpecs && minor === (profile.minor || '') && sameSpecials)
-      return unchanged(
-        `Your BuckAI profile already lists **${majorLabel(curriculum, specIds) || profile.major}**${minor ? ` with the **${minorTitle(minor)}**` : ' with no minor'}, so nothing changed.`,
-      );
+    const { specIds, minor, specialIds, sameSpecials } = resolved;
 
     const programs = (ids: string[]) => ids.map((id) => curriculum.specializations.find((p) => p.id === id)).filter((p): p is Program => !!p);
     const specials = (ids: string[]) => ids.map((id) => curriculum.availableSpecialPrograms.find((p) => p.id === id)).filter((p): p is Program => !!p);
@@ -1009,8 +939,6 @@ export default function App({ profile, initialRoadmap, onRoadmapChange, curricul
   };
 
   // "Drop my Finance specialization" or "drop the minor" changes a program, not a class.
-  // "What if I dropped…" is a question, not a decision.
-  const isExploring = (textLower: string) => /\b(what if|what would|should i|would it|thinking about|considering)\b/.test(textLower);
 
   function declaresMinor(textLower: string): boolean {
     return (
